@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pump Circuit Simulator</title>
+<style>
+* { box-sizing: border-box; }
+
+:root {
+  --bg: #0b1210;
+  --panel: #131c19;
+  --border: #29392f;
+  --text: #e9f2ec;
+  --muted: #8ea597;
+  --accent: #51cf66;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top, #15211c, var(--bg) 70%);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.container { width: 100%; max-width: 920px; padding: 24px; text-align: center; }
+
+h1 { font-size: 27px; margin: 0 0 6px; letter-spacing: .5px; }
+.subtitle { color: var(--muted); margin-bottom: 20px; font-size: 14px; }
+
+.stage {
+  position: relative;
+  height: 480px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+#view { width: 100%; height: 100%; display: block; }
+
+.badge {
+  position: absolute;
+  top: 12px;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  border: 1px solid #ffffff22;
+  color: #fff;
+  background: #000a;
+  pointer-events: none;
+}
+.badge.left { left: 12px; }
+.badge.right { right: 12px; }
+
+.hint {
+  position: absolute;
+  bottom: 10px;
+  left: 0; right: 0;
+  font-size: 12px;
+  color: #ffffff80;
+  pointer-events: none;
+}
+
+.meters {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 10px;
+}
+
+.meter {
+  background: #0a100d;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  font-family: "SFMono-Regular", Consolas, monospace;
+}
+.meter .unit { color: var(--muted); font-size: 10px; letter-spacing: 1.5px; font-family: system-ui, Arial; }
+.meter .val { font-size: 22px; font-weight: 700; color: #8ce99a; margin-top: 4px; font-variant-numeric: tabular-nums; text-shadow: 0 0 8px #51cf6655; }
+.meter .val small { font-size: 12px; color: var(--muted); }
+
+.statusbar {
+  margin-top: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.statusbar .status { font-size: 13px; font-weight: 700; letter-spacing: 1px; color: var(--accent); min-width: 160px; text-align: left; }
+.statusbar .bar { flex: 1; background: #1f2c25; height: 10px; border-radius: 20px; overflow: hidden; }
+.statusbar .bar-fill { width: 0%; height: 100%; background: #51cf66; }
+.statusbar .label { color: var(--muted); font-size: 11px; letter-spacing: 1.5px; }
+
+.controls {
+  margin-top: 12px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: #b9cbbf;
+  font-size: 13px;
+}
+
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 12px; line-height: 2.1; text-align: left; }
+
+kbd {
+  background: #2c3b33;
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid #4b6155;
+  margin-right: 6px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; align-items: center; margin-top: 12px; }
+.row .label { color: var(--muted); font-size: 11px; letter-spacing: 1.5px; margin-right: 4px; }
+
+button {
+  background: #1d2a24;
+  border: 1px solid #44584c;
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  user-select: none;
+  touch-action: none;
+}
+button:hover { background: #26362e; }
+button:active, button.pressed { background: #31463b; }
+button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+button.big { padding: 10px 20px; font-weight: 700; border-color: #2f9e44; }
+
+input[type=range] { width: 140px; accent-color: var(--accent); }
+
+@media (max-width: 720px) {
+  .meters { grid-template-columns: repeat(3, 1fr); }
+  .keys { grid-template-columns: 1fr 1fr; }
+  .stage { height: 400px; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <h1>Pump Circuit</h1>
+  <div class="subtitle">Close the circuit, spin up the motor, and pump the object full of air</div>
+
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="badge left" id="objBadge">BALLOON</div>
+    <div class="badge right" id="voltBadge">9 V BATTERY</div>
+    <div class="hint">Hold anywhere (or Space) to press the button · D to let air out</div>
+  </div>
+
+  <div class="meters">
+    <div class="meter"><div class="unit">VOLTAGE</div><div class="val" id="mV">0.0<small> V</small></div></div>
+    <div class="meter"><div class="unit">CURRENT</div><div class="val" id="mA">0.00<small> A</small></div></div>
+    <div class="meter"><div class="unit">POWER</div><div class="val" id="mW">0.0<small> W</small></div></div>
+    <div class="meter"><div class="unit">MOTOR</div><div class="val" id="mRPM">0<small> RPM</small></div></div>
+    <div class="meter"><div class="unit">PRESSURE</div><div class="val" id="mP">0.0<small> kPa</small></div></div>
+    <div class="meter"><div class="unit">SIZE</div><div class="val" id="mS">0<small> %</small></div></div>
+  </div>
+
+  <div class="statusbar">
+    <div class="status" id="status" aria-live="polite">CIRCUIT OPEN</div>
+    <span class="label">FILL</span>
+    <div class="bar"><div class="bar-fill" id="fill"></div></div>
+  </div>
+
+  <div class="controls">
+    <div class="keys">
+      <div><kbd>SPACE</kbd>Hold the push button</div>
+      <div><kbd>↑ ↓</kbd>Speed knob</div>
+      <div><kbd>V</kbd>Change battery</div>
+      <div><kbd>D</kbd>Hold to let air out</div>
+      <div><kbd>1 2 3</kbd>Object</div>
+      <div><kbd>R</kbd>New object · <kbd>M</kbd>Sound</div>
+    </div>
+
+    <div class="row">
+      <button class="big" id="btnPump">● Hold to pump</button>
+      <button id="btnDeflate">Hold to deflate</button>
+      <span class="label">SPEED</span>
+      <input type="range" id="pot" min="0.2" max="1" step="0.05" value="0.8" aria-label="Speed knob">
+    </div>
+
+    <div class="row" id="voltRow">
+      <span class="label">BATTERY</span>
+      <button data-v="3">3 V</button>
+      <button data-v="6">6 V</button>
+      <button data-v="9">9 V</button>
+      <button data-v="12">12 V</button>
+    </div>
+
+    <div class="row" id="objRow">
+      <span class="label">OBJECT</span>
+      <button data-obj="balloon">1 · Balloon</button>
+      <button data-obj="fish">2 · Pufferfish</button>
+      <button data-obj="ball">3 · Beach ball</button>
+      <button id="btnNew">New object</button>
+      <button id="btnSound">Sound: on</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===================================
+// PUMP CIRCUIT SIMULATOR
+// ===================================
+
+const $ = id => document.getElementById(id);
+const stage = $("stage");
+const view = $("view");
+const ctx = view.getContext("2d");
+
+// Everything is drawn in an 880×480 design space, scaled to fit
+const DW = 880, DH = 480;
+let W = 0, H = 0, DPR = 1, S = 1, OX = 0, OY = 0;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const TAU = Math.PI * 2;
+
+// ---------- OBJECTS ----------
+const OBJECTS = {
+  balloon: { name: "BALLOON", rMin: 20, rMax: 128, pMax: 12 },
+  fish:    { name: "PUFFERFISH", rMin: 26, rMax: 70, pMax: 8 },
+  ball:    { name: "BEACH BALL", rMin: 26, rMax: 120, pMax: 9 }
+};
+let objKey = "balloon";
+
+// ---------- ELECTRICAL / MECHANICAL ----------
+const R_MOTOR = 2.0;        // ohms
+const K_E = 0.04;           // back-EMF constant  V/(rad/s)
+const K_T = 0.04;           // torque constant    N·m/A
+const J_ROTOR = 0.0004;     // rotor inertia
+const FRICTION = 0.00003;
+const LOAD_PER_KPA = 0.0035;
+const PUMP_FLOW = 0.3;      // fill fraction per second at full speed, no back pressure
+
+let battery = 9;
+let pot = 0.8;
+let pressed = false;
+let deflating = false;
+let volts = 0, amps = 0, omega = 0, motorAngle = 0;
+let volume = 0, pressure = 0, flow = 0;
+let popAt = 1;
+let popped = false;
+let state = "ok";            // ok | popped
+let wobble = 0;
+let electronPhase = 0;
+let airParts = [];
+let shreds = [];
+let bubbles = [];
+let rings = [];
+let sparks = [];
+let shakeT = 0, flash = 0;
+let texts = [];
+let reliefT = 0;
+let burpT = 0;
+
+// ---------- GEOMETRY (design space) ----------
+const BAT = { x: 90, top: 200, bottom: 320 };
+const SW = { x1: 215, x2: 275, y: 90 };
+const MOTOR = { x: 380, y: 250, r: 42 };
+const PUMP = { cx: 470, cy: 250 };
+const NECK = { x: 705, y: 447 };
+
+// conventional current loop (+ → switch → motor → ammeter → LED → −)
+const LOOP = [
+  [90, 200], [90, 90], [380, 90], [380, 208],
+  [380, 292], [380, 400], [90, 400], [90, 320]
+];
+// air hose drops straight down beside the pump, then runs under the object
+const TUBE = [[560, 250], [566, 256], [568, 280], [568, 425], [578, 443], [600, 447], [NECK.x - 4, 447]];
+
+function polyLength(pts) {
+  let L = 0;
+  for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  return L;
+}
+function pointOn(pts, d) {
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    const l = Math.hypot(x1 - x0, y1 - y0);
+    if (d <= l) return [x0 + (x1 - x0) * d / l, y0 + (y1 - y0) * d / l];
+    d -= l;
+  }
+  return pts[pts.length - 1];
+}
+const LOOP_LEN = polyLength(LOOP);
+const TUBE_LEN = polyLength(TUBE);
+
+// ===================================
+// SOUND
+// ===================================
+
+let audio = null;
+let soundOn = true;
+let chuffAcc = 0, lastSqueak = 0;
+
+function initAudio() {
+  if (audio) { if (audio.ac.state === "suspended") audio.ac.resume(); return; }
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const master = ac.createGain(); master.gain.value = 0.8;
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -12;
+    master.connect(comp); comp.connect(ac.destination);
+    const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    const osc = (type, freq, filterType, ff, q) => {
+      const o = ac.createOscillator(); o.type = type; o.frequency.value = freq;
+      const f = ac.createBiquadFilter(); f.type = filterType; f.frequency.value = ff; f.Q.value = q;
+      const g = ac.createGain(); g.gain.value = 0;
+      o.connect(f); f.connect(g); g.connect(master); o.start();
+      return { o, f, g };
+    };
+    const noiseLoop = (type, freq, q) => {
+      const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+      const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+      const g = ac.createGain(); g.gain.value = 0;
+      src.connect(f); f.connect(g); g.connect(master); src.start(0, Math.random());
+      return { f, g };
+    };
+
+    audio = {
+      ac, master, buf,
+      motor: osc("sawtooth", 60, "bandpass", 600, 2),
+      hum: osc("sine", 120, "lowpass", 400, 0.7),
+      air: noiseLoop("lowpass", 900, 0.7),
+      leak: osc("sawtooth", 80, "lowpass", 500, 4),     // balloon "raspberry"
+      hiss: noiseLoop("highpass", 4000, 0.7)
+    };
+  } catch (e) { audio = null; $("btnSound").textContent = "Sound unavailable"; }
+}
+
+const canPlay = () => audio && soundOn;
+
+function noise(at, dur, type, freq, q, vol, sweepTo) {
+  if (!canPlay()) return;
+  const { ac, master, buf } = audio;
+  const t = ac.currentTime + at;
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(freq, t);
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(f); f.connect(g); g.connect(master);
+  src.start(t, Math.random() * 1.5, dur + 0.05);
+}
+function tone(at, type, from, to, dur, vol) {
+  if (!canPlay()) return;
+  const { ac, master } = audio;
+  const t = ac.currentTime + at;
+  const o = ac.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(master);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+
+function sndSwitch(on) {
+  noise(0, 0.015, "highpass", 2500, 0.7, 0.3);
+  tone(0, "square", on ? 1800 : 1400, on ? 1500 : 1100, 0.02, 0.05);
+  if (on && battery >= 9) noise(0.005, 0.03, "highpass", 5000, 0.7, 0.08);   // tiny contact spark
+}
+
+function updateLoops(dt) {
+  if (!audio) return;
+  const t = audio.ac.currentTime;
+  const on = soundOn ? 1 : 0;
+  const w = omega / 300;
+
+  audio.motor.o.frequency.setTargetAtTime(30 + omega * 1.3, t, 0.03);
+  audio.motor.f.frequency.setTargetAtTime(300 + omega * 6, t, 0.05);
+  audio.motor.g.gain.setTargetAtTime(on * clamp(w * 0.12, 0, 0.12), t, 0.04);
+  audio.hum.g.gain.setTargetAtTime(on * (pressed && !popped ? 0.025 : 0), t, 0.03);
+  audio.air.f.frequency.setTargetAtTime(500 + flow * 4000, t, 0.05);
+  audio.air.g.gain.setTargetAtTime(on * clamp(flow * 1.8, 0, 0.18), t, 0.05);
+
+  // letting air out: rubber raspberry for the balloon, hiss for the others
+  const out = deflating && volume > 0.01 && !popped;
+  const raspberry = out && objKey === "balloon";
+  audio.leak.o.frequency.setTargetAtTime(60 + pressure * 14 + Math.sin(performance.now() / 40) * 12, t, 0.02);
+  audio.leak.f.frequency.setTargetAtTime(300 + pressure * 120, t, 0.05);
+  audio.leak.g.gain.setTargetAtTime(on * (raspberry ? 0.08 + pressure * 0.01 : 0), t, 0.03);
+  const hissing = (out && objKey !== "balloon") || reliefT > 0;
+  audio.hiss.g.gain.setTargetAtTime(on * (hissing ? 0.08 : 0), t, 0.04);
+
+  // pump strokes: one chuff per crank revolution
+  chuffAcc += omega * dt / TAU;
+  if (chuffAcc >= 1) {
+    chuffAcc -= Math.floor(chuffAcc);
+    if (omega > 20) noise(0, 0.05, "lowpass", 700 + w * 600, 0.8, 0.05 + w * 0.12);
+  }
+
+  // rubber squeaks when the balloon is nearly full
+  if (objKey === "balloon" && volume > 0.75 && flow > 0.01 && performance.now() - lastSqueak > rand(250, 700)) {
+    lastSqueak = performance.now();
+    const f = rand(500, 900);
+    tone(0, "sine", f, f * rand(1.2, 1.6), 0.09, 0.04 + (volume - 0.75) * 0.2);
+  }
+}
+
+function toggleSound() {
+  initAudio();
+  if (!audio) return;
+  soundOn = !soundOn;
+  $("btnSound").textContent = "Sound: " + (soundOn ? "on" : "off");
+}
+
+// ===================================
+// LAYOUT
+// ===================================
+
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  W = stage.clientWidth;
+  H = stage.clientHeight;
+  view.width = Math.round(W * DPR);
+  view.height = Math.round(H * DPR);
+  S = Math.min(W / DW, H / DH);
+  OX = (W - DW * S) / 2;
+  OY = (H - DH * S) / 2;
+}
+window.addEventListener("resize", resize);
+
+// ===================================
+// OBJECT GEOMETRY
+// ===================================
+
+function objRadius() {
+  const o = OBJECTS[objKey];
+  return o.rMin + (o.rMax - o.rMin) * Math.cbrt(volume);
+}
+
+function pressureFor(v) {
+  if (objKey === "balloon") return 6 * (1 - Math.exp(-5 * v)) + 6 * Math.pow(v, 6);   // rubber: hard start, plateau, then steep
+  if (objKey === "fish") return 8 * v;
+  return 9 * v * v;
+}
+
+// ===================================
+// SIMULATION
+// ===================================
+
+function update(dt) {
+  // ---- electrical ----
+  volts = pressed ? battery * pot : 0;
+  amps = pressed ? Math.max(0, (volts - K_E * omega) / R_MOTOR) : 0;
+
+  // ---- motor (progressive spin-up, coasts down) ----
+  const load = popped ? 0 : LOAD_PER_KPA * pressure;
+  const torque = K_T * amps - FRICTION * omega - (omega > 0.5 ? load : 0);
+  omega = Math.max(0, omega + torque / J_ROTOR * dt);
+  motorAngle += omega * dt;
+
+  // ---- pump → object ----
+  const o = OBJECTS[objKey];
+  if (!popped) {
+    const backflow = clamp(1 - pressure / (o.pMax * 1.7), 0, 1);   // harder to pump as it fills
+    flow = (omega / 300) * PUMP_FLOW * backflow;
+    volume += flow * dt;
+
+    if (deflating && volume > 0) {
+      const out = (0.06 + Math.sqrt(pressure) * 0.08) * dt;
+      volume = Math.max(0, volume - out);
+      wobble += dt * 40;
+      if (objKey === "fish" && Math.random() < 0.3) bubble(1);
+    }
+
+    pressure = pressureFor(volume);
+
+    if (volume >= popAt) {
+      if (objKey === "balloon") pop();
+      else if (objKey === "fish") burp();
+      else {
+        volume = popAt;
+        reliefT = 0.3;              // relief valve vents the excess
+      }
+    }
+  } else flow = 0;
+
+  if (reliefT > 0) reliefT -= dt;
+  if (burpT > 0) burpT -= dt;
+
+  // ---- particles ----
+  electronPhase += amps * 34 * dt;
+  if (flow > 0.002 && Math.random() < flow * 60 * dt * 10) airParts.push({ d: 0, s: rand(0.8, 1.2) });
+  for (let i = airParts.length - 1; i >= 0; i--) {
+    const a = airParts[i];
+    a.d += (120 + omega * 1.5) * a.s * dt;
+    if (a.d > TUBE_LEN) airParts.splice(i, 1);
+  }
+
+  for (let i = shreds.length - 1; i >= 0; i--) {
+    const s = shreds[i];
+    s.age += dt;
+    s.vy += 700 * dt;
+    s.vx *= 1 - 1.5 * dt;
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    s.rot += s.vr * dt;
+    if (s.y > 452) { s.y = 452; s.vy *= -0.2; s.vx *= 0.5; s.vr *= 0.5; }
+    if (s.age > 4) shreds.splice(i, 1);
+  }
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    b.age += dt;
+    b.x += b.vx * dt + Math.sin(b.age * 8 + b.ph) * 20 * dt;
+    b.y += b.vy * dt;
+    if (b.age > b.life) bubbles.splice(i, 1);
+  }
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const s = sparks[i];
+    s.age += dt; s.vy += 500 * dt; s.x += s.vx * dt; s.y += s.vy * dt;
+    if (s.age > s.life) sparks.splice(i, 1);
+  }
+  for (let i = rings.length - 1; i >= 0; i--) { rings[i].age += dt; if (rings[i].age > rings[i].life) rings.splice(i, 1); }
+  for (let i = texts.length - 1; i >= 0; i--) { texts[i].age += dt; if (texts[i].age > 1.2) texts.splice(i, 1); }
+  shakeT = Math.max(0, shakeT - dt);
+  flash = Math.max(0, flash - dt * 3);
+
+  updateLoops(dt);
+}
+
+function fishBody() {
+  const r = objRadius();
+  return { bw: r * 1.15, bh: r * (0.75 + volume * 0.25) };
+}
+
+function objCenter() {
+  const r = objRadius();
+  if (objKey === "fish") {
+    // the fish's mouth sits on the nozzle
+    const { bw, bh } = fishBody();
+    return { x: NECK.x + bw * 0.88, y: NECK.y - 8 - bh * 0.45 };
+  }
+  return { x: NECK.x, y: NECK.y - 20 - r };
+}
+
+function pop() {
+  popped = true;
+  const c = objCenter(), r = objRadius();
+  for (let i = 0; i < 26; i++) {
+    const a = rand(0, TAU), s = rand(250, 750);
+    shreds.push({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 100, rot: rand(0, TAU), vr: rand(-20, 20), w: rand(8, 22), h: rand(4, 9), age: 0 });
+  }
+  rings.push({ x: c.x, y: c.y, r: r * 0.6, max: r * 2.2, age: 0, life: 0.35, w: 8 });
+  rings.push({ x: c.x, y: c.y, r: r * 0.3, max: r * 1.4, age: 0, life: 0.22, w: 12 });
+  texts.push({ text: "POP!", x: c.x, y: c.y, age: 0, size: 64 });
+  shakeT = 0.4;
+  flash = 0.5;
+  volume = 0; pressure = 0;
+  // bang
+  noise(0, 0.25, "lowpass", 3000, 0.7, 0.95, 200);
+  noise(0, 0.03, "highpass", 1500, 0.7, 0.8);
+  tone(0, "sine", 140, 40, 0.3, 0.7);
+}
+
+function burp() {
+  const c = objCenter();
+  volume = 0.62;
+  burpT = 0.5;
+  bubble(28);
+  texts.push({ text: "PFFT!", x: c.x - 60, y: c.y + 20, age: 0, size: 34 });
+  tone(0, "sawtooth", 180, 60, 0.45, 0.18);
+  noise(0, 0.4, "lowpass", 900, 1, 0.25, 200);
+}
+
+function bubble(n) {
+  const mx = NECK.x - 6, my = NECK.y - 12;
+  for (let i = 0; i < n; i++) {
+    bubbles.push({ x: mx + rand(-6, 6), y: my + rand(-6, 6), vx: rand(-90, -20), vy: rand(-90, -20), r: rand(2, 7), age: 0, life: rand(0.8, 1.8), ph: rand(0, TAU) });
+  }
+}
+
+function newObject() {
+  popped = false;
+  volume = 0; pressure = 0;
+  popAt = objKey === "balloon" ? rand(0.95, 1.03) : 1;
+  shreds = []; bubbles = [];
+}
+
+// ===================================
+// INPUT
+// ===================================
+
+function setPressed(p) {
+  if (p === pressed) return;
+  initAudio();
+  pressed = p;
+  sndSwitch(p);
+  if (p) {
+    // contact spark at the switch
+    for (let i = 0; i < 6 + battery; i++) {
+      const a = rand(-Math.PI, 0);
+      sparks.push({ x: (SW.x1 + SW.x2) / 2 + rand(-20, 20), y: SW.y, vx: Math.cos(a) * rand(40, 160), vy: Math.sin(a) * rand(40, 160), age: 0, life: rand(0.1, 0.3) });
+    }
+  }
+  if (p && popped) newObject();
+}
+
+stage.addEventListener("pointerdown", e => { stage.setPointerCapture(e.pointerId); setPressed(true); });
+stage.addEventListener("pointerup", () => setPressed(false));
+stage.addEventListener("pointercancel", () => setPressed(false));
+
+window.addEventListener("keydown", e => {
+  initAudio();
+  const k = e.key;
+  if (["ArrowUp", "ArrowDown", " "].includes(k)) e.preventDefault();
+  if (k === "ArrowUp") setPot(pot + 0.05);
+  else if (k === "ArrowDown") setPot(pot - 0.05);
+  else if (e.repeat) return;
+  else if (k === " ") setPressed(true);
+  else if (k === "d" || k === "D") deflating = true;
+  else if (k === "v" || k === "V") setBattery({ 3: 6, 6: 9, 9: 12, 12: 3 }[battery]);
+  else if (k === "1") setObject("balloon");
+  else if (k === "2") setObject("fish");
+  else if (k === "3") setObject("ball");
+  else if (k === "r" || k === "R") newObject();
+  else if (k === "m" || k === "M") toggleSound();
+});
+window.addEventListener("keyup", e => {
+  if (e.key === " ") setPressed(false);
+  if (e.key === "d" || e.key === "D") deflating = false;
+});
+window.addEventListener("blur", () => { setPressed(false); deflating = false; });
+
+function holdBtn(id, on, off) {
+  const b = $(id);
+  b.addEventListener("pointerdown", e => { e.preventDefault(); b.setPointerCapture(e.pointerId); b.classList.add("pressed"); on(); });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => b.addEventListener(ev, () => { b.classList.remove("pressed"); off(); }));
+}
+holdBtn("btnPump", () => setPressed(true), () => setPressed(false));
+holdBtn("btnDeflate", () => { initAudio(); deflating = true; }, () => { deflating = false; });
+
+$("pot").addEventListener("input", e => setPot(+e.target.value));
+document.querySelectorAll("#voltRow [data-v]").forEach(b => b.addEventListener("click", () => setBattery(+b.dataset.v)));
+document.querySelectorAll("#objRow [data-obj]").forEach(b => b.addEventListener("click", () => setObject(b.dataset.obj)));
+$("btnNew").addEventListener("click", newObject);
+$("btnSound").addEventListener("click", toggleSound);
+
+function setPot(v) { pot = clamp(Math.round(v * 20) / 20, 0.2, 1); $("pot").value = pot; }
+function setBattery(v) {
+  battery = v;
+  $("voltBadge").textContent = v + " V BATTERY";
+  document.querySelectorAll("#voltRow [data-v]").forEach(b => b.classList.toggle("active", +b.dataset.v === v));
+}
+function setObject(k) {
+  objKey = k;
+  $("objBadge").textContent = OBJECTS[k].name;
+  document.querySelectorAll("#objRow [data-obj]").forEach(b => b.classList.toggle("active", b.dataset.obj === k));
+  newObject();
+}
+
+// ===================================
+// RENDER
+// ===================================
+
+function render() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+
+  // breadboard background
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, "#14301f");
+  bg.addColorStop(1, "#0c1f14");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.translate(OX, OY);
+  ctx.scale(S, S);
+  if (shakeT > 0) ctx.translate(rand(-1, 1) * shakeT * 20, rand(-1, 1) * shakeT * 20);
+
+  // PCB dots
+  ctx.fillStyle = "#ffffff0d";
+  for (let x = 10; x < DW; x += 20) for (let y = 10; y < DH; y += 20) ctx.fillRect(x, y, 2, 2);
+
+  drawWires();
+  drawBattery();
+  drawPot();
+  drawSwitch();
+  drawAmmeter();
+  drawLED();
+  drawMotor();
+  drawPump();
+  drawTube();
+  drawObject();
+  drawFX();
+
+  ctx.restore();
+
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${flash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function drawWires() {
+  const live = amps > 0.01;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  // copper trace
+  ctx.strokeStyle = live ? "#f5b041" : "#8c6a3a";
+  ctx.lineWidth = 6;
+  if (live) { ctx.shadowColor = "#ffcf5a"; ctx.shadowBlur = 6 + amps * 3; }
+  ctx.beginPath();
+  // the switch gap is drawn separately
+  ctx.moveTo(90, 200); ctx.lineTo(90, 90); ctx.lineTo(SW.x1, 90);
+  ctx.moveTo(SW.x2, 90); ctx.lineTo(380, 90); ctx.lineTo(380, 208);
+  ctx.moveTo(380, 292); ctx.lineTo(380, 400); ctx.lineTo(90, 400); ctx.lineTo(90, 320);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+
+  // moving charges (only when the circuit is closed)
+  const step = 22;
+  ctx.fillStyle = live ? "#fffbe6" : "#ffffff22";
+  for (let d = (electronPhase % step); d < LOOP_LEN; d += step) {
+    const [x, y] = pointOn(LOOP, d);
+    // skip the gap inside an open switch
+    if (!pressed && y === 90 && x > SW.x1 && x < SW.x2) continue;
+    ctx.beginPath(); ctx.arc(x, y, live ? 2.6 : 1.8, 0, TAU); ctx.fill();
+  }
+
+  // arrow labels
+  ctx.fillStyle = "#ffffff55";
+  ctx.font = "11px system-ui, Arial";
+  ctx.fillText("I →", 140, 80);
+}
+
+function drawBattery() {
+  const x = BAT.x;
+  ctx.fillStyle = "#1b1b1b";
+  ctx.fillRect(x - 26, BAT.top, 52, BAT.bottom - BAT.top);
+  const g = ctx.createLinearGradient(x - 26, 0, x + 26, 0);
+  g.addColorStop(0, "#2b8a3e"); g.addColorStop(0.5, "#51cf66"); g.addColorStop(1, "#1f6f30");
+  ctx.fillStyle = g;
+  ctx.fillRect(x - 26, BAT.top + 30, 52, BAT.bottom - BAT.top - 30);
+  ctx.fillStyle = "#adb5bd";
+  ctx.fillRect(x - 9, BAT.top - 8, 18, 8);
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 14px system-ui, Arial";
+  ctx.textAlign = "center";
+  ctx.fillText("+", x, BAT.top + 22);
+  ctx.fillText(battery + "V", x, BAT.top + 75);
+  ctx.fillText("−", x, BAT.bottom - 8);
+  ctx.textAlign = "left";
+}
+
+function drawPot() {
+  // speed knob (variable resistor) on the top-left trace
+  const x = 90, y = 145;
+  ctx.fillStyle = "#0a100d";
+  ctx.fillRect(x - 12, y - 24, 24, 48);
+  ctx.strokeStyle = "#ced4da";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i <= 6; i++) ctx.lineTo(x + (i % 2 ? 7 : -7), y - 21 + i * 7);
+  ctx.stroke();
+  // knob
+  ctx.fillStyle = "#343a40";
+  ctx.beginPath(); ctx.arc(x - 38, y, 16, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#adb5bd"; ctx.lineWidth = 2; ctx.stroke();
+  const a = -Math.PI * 1.25 + pot * Math.PI * 1.5;
+  ctx.strokeStyle = "#51cf66"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(x - 38, y); ctx.lineTo(x - 38 + Math.cos(a) * 12, y + Math.sin(a) * 12); ctx.stroke();
+  ctx.fillStyle = "#ffffff80";
+  ctx.font = "10px system-ui, Arial";
+  ctx.fillText("SPEED", x - 56, y + 30);
+}
+
+function drawSwitch() {
+  const { x1, x2, y } = SW;
+  // contacts
+  ctx.fillStyle = "#adb5bd";
+  ctx.beginPath(); ctx.arc(x1, y, 5, 0, TAU); ctx.arc(x2, y, 5, 0, TAU); ctx.fill();
+  // bridge plate
+  const by = pressed ? y - 4 : y - 22;
+  ctx.fillStyle = pressed ? "#ffd43b" : "#868e96";
+  ctx.fillRect(x1 - 6, by, x2 - x1 + 12, 5);
+  // stem + cap
+  ctx.fillStyle = "#495057";
+  ctx.fillRect((x1 + x2) / 2 - 3, by - 18, 6, 18);
+  const cap = ctx.createLinearGradient(0, by - 34, 0, by - 18);
+  cap.addColorStop(0, pressed ? "#ff8787" : "#ff6b6b");
+  cap.addColorStop(1, pressed ? "#c92a2a" : "#e03131");
+  ctx.fillStyle = cap;
+  ctx.beginPath();
+  ctx.ellipse((x1 + x2) / 2, by - 24, 22, 10, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = "#ffffff80";
+  ctx.font = "10px system-ui, Arial";
+  ctx.textAlign = "center";
+  ctx.fillText("PUSH", (x1 + x2) / 2, by - 21);
+  ctx.textAlign = "left";
+}
+
+function drawAmmeter() {
+  const x = 250, y = 400;
+  ctx.fillStyle = "#0a100d";
+  ctx.beginPath(); ctx.arc(x, y, 22, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#ced4da"; ctx.lineWidth = 2; ctx.stroke();
+  // needle
+  const a = -Math.PI * 0.85 + clamp(amps / 6, 0, 1) * Math.PI * 0.7;
+  ctx.strokeStyle = "#ff6b6b";
+  ctx.beginPath(); ctx.moveTo(x, y + 8); ctx.lineTo(x + Math.cos(a) * 16, y + 8 + Math.sin(a) * 16); ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 11px system-ui, Arial";
+  ctx.textAlign = "center";
+  ctx.fillText("A", x, y + 18);
+  ctx.textAlign = "left";
+}
+
+function drawLED() {
+  const x = 160, y = 400;
+  const b = clamp(amps / 3, 0, 1);
+  if (b > 0.02) {
+    const g = ctx.createRadialGradient(x, y, 2, x, y, 40);
+    g.addColorStop(0, `rgba(255,80,80,${0.8 * b})`);
+    g.addColorStop(1, "rgba(255,80,80,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(x, y, 40, 0, TAU); ctx.fill();
+  }
+  ctx.fillStyle = b > 0.02 ? `rgb(255,${90 + b * 120},${90 + b * 100})` : "#5c1f1f";
+  ctx.beginPath();
+  ctx.arc(x, y - 4, 9, Math.PI, 0);
+  ctx.lineTo(x + 9, y + 6); ctx.lineTo(x - 9, y + 6);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = "#ffffff60";
+  ctx.font = "10px system-ui, Arial";
+  ctx.fillText("LED", x - 9, y + 24);
+}
+
+function drawMotor() {
+  const { x, y, r } = MOTOR;
+  // body
+  const g = ctx.createRadialGradient(x - 10, y - 12, 4, x, y, r);
+  g.addColorStop(0, "#dee2e6"); g.addColorStop(1, "#6c757d");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+  ctx.strokeStyle = "#343a40"; ctx.lineWidth = 3; ctx.stroke();
+  // terminals
+  ctx.fillStyle = "#adb5bd";
+  ctx.fillRect(x - 5, y - r - 8, 10, 10);
+  ctx.fillRect(x - 5, y + r - 2, 10, 10);
+  // spinning rotor
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(motorAngle);
+  ctx.strokeStyle = "#212529";
+  ctx.lineWidth = 4;
+  for (let i = 0; i < 3; i++) {
+    ctx.rotate(TAU / 3);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -r * 0.7); ctx.stroke();
+  }
+  ctx.restore();
+  // blur disc at speed
+  const blur = clamp((omega - 60) / 200, 0, 0.6);
+  if (blur > 0) {
+    ctx.fillStyle = `rgba(160,170,180,${blur})`;
+    ctx.beginPath(); ctx.arc(x, y, r * 0.75, 0, TAU); ctx.fill();
+  }
+  ctx.fillStyle = "#212529";
+  ctx.beginPath(); ctx.arc(x, y, 9, 0, TAU); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 13px system-ui, Arial";
+  ctx.textAlign = "center";
+  ctx.fillText("M", x, y + r + 26);
+  ctx.textAlign = "left";
+  // shaft to pump
+  ctx.strokeStyle = "#adb5bd"; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.lineTo(PUMP.cx - 16, y); ctx.stroke();
+}
+
+function drawPump() {
+  const { cx, cy } = PUMP;
+  // crank wheel
+  ctx.fillStyle = "#495057";
+  ctx.beginPath(); ctx.arc(cx, cy, 18, 0, TAU); ctx.fill();
+  const pin = { x: cx + Math.cos(motorAngle) * 12, y: cy + Math.sin(motorAngle) * 12 };
+  // cylinder
+  ctx.fillStyle = "#343a40";
+  ctx.fillRect(500, cy - 18, 60, 36);
+  ctx.strokeStyle = "#868e96"; ctx.lineWidth = 2;
+  ctx.strokeRect(500, cy - 18, 60, 36);
+  // piston follows the crank
+  const px = 512 + 12 + Math.cos(motorAngle) * 12;
+  ctx.fillStyle = "#ced4da";
+  ctx.fillRect(px - 6, cy - 15, 12, 30);
+  // connecting rod
+  ctx.strokeStyle = "#dee2e6"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(pin.x, pin.y); ctx.lineTo(px - 6, cy); ctx.stroke();
+  ctx.fillStyle = "#f1f3f5";
+  ctx.beginPath(); ctx.arc(pin.x, pin.y, 4, 0, TAU); ctx.fill();
+  // compressed air glow
+  const p = clamp(pressure / 12, 0, 1);
+  ctx.fillStyle = `rgba(116,192,252,${0.15 + p * 0.4})`;
+  ctx.fillRect(px + 6, cy - 15, 554 - px, 30);
+  ctx.fillStyle = "#ffffff60";
+  ctx.font = "10px system-ui, Arial";
+  ctx.fillText("PUMP", 514, cy + 34);
+}
+
+function drawTube() {
+  ctx.lineCap = "round"; ctx.lineJoin = "round";
+  ctx.strokeStyle = "#1c3d5a";
+  ctx.lineWidth = 16;
+  ctx.beginPath(); TUBE.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.stroke();
+  ctx.strokeStyle = "rgba(160,210,255,0.35)";
+  ctx.lineWidth = 11;
+  ctx.stroke();
+  // air puffs travelling to the object
+  for (const a of airParts) {
+    const [x, y] = pointOn(TUBE, a.d);
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
+    ctx.beginPath(); ctx.arc(x, y, 3, 0, TAU); ctx.fill();
+  }
+  // nozzle
+  ctx.fillStyle = "#495057";
+  ctx.fillRect(NECK.x - 9, NECK.y - 14, 18, 18);
+}
+
+function drawObject() {
+  if (popped) {
+    // limp remains on the nozzle
+    ctx.fillStyle = "#c92a2a";
+    ctx.beginPath();
+    ctx.moveTo(NECK.x - 8, NECK.y - 14);
+    ctx.quadraticCurveTo(NECK.x - 22, NECK.y - 30, NECK.x - 6, NECK.y - 40);
+    ctx.quadraticCurveTo(NECK.x + 4, NECK.y - 30, NECK.x + 8, NECK.y - 14);
+    ctx.fill();
+    return;
+  }
+
+  const r = objRadius();
+  const c = objCenter();
+  const nearMax = volume / popAt;
+  const strain = clamp((nearMax - 0.82) / 0.18, 0, 1);
+  const jx = rand(-1, 1) * strain * 2.5, jy = rand(-1, 1) * strain * 2.5;
+  const wob = deflating ? Math.sin(wobble) * 0.06 : 0;
+
+  ctx.save();
+  ctx.translate(c.x + jx, c.y + jy);
+
+  if (objKey === "balloon") {
+    ctx.scale(1 + wob, 1 - wob);
+    // rubber thins (lighter, more see-through) as it stretches
+    const light = 45 + volume * 15;
+    const alpha = 0.95 - volume * 0.25;
+    ctx.beginPath();
+    ctx.moveTo(0, r * 1.05);
+    ctx.bezierCurveTo(r * 0.55, r * 1.0, r * 1.02, r * 0.45, r, -r * 0.1);
+    ctx.bezierCurveTo(r * 0.98, -r * 0.75, r * 0.55, -r, 0, -r);
+    ctx.bezierCurveTo(-r * 0.55, -r, -r * 0.98, -r * 0.75, -r, -r * 0.1);
+    ctx.bezierCurveTo(-r * 1.02, r * 0.45, -r * 0.55, r * 1.0, 0, r * 1.05);
+    const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.05, 0, 0, r * 1.1);
+    g.addColorStop(0, `hsla(355,90%,${light + 25}%,${alpha})`);
+    g.addColorStop(0.5, `hsla(355,85%,${light}%,${alpha})`);
+    g.addColorStop(1, `hsla(355,85%,${light - 22}%,${alpha})`);
+    ctx.fillStyle = g;
+    ctx.fill();
+    if (strain > 0) {
+      ctx.strokeStyle = `rgba(255,255,255,${strain * 0.5 * (0.5 + 0.5 * Math.sin(performance.now() / 50))})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.fillStyle = "rgba(255,255,255,0.55)";
+    ctx.beginPath(); ctx.ellipse(-r * 0.4, -r * 0.45, r * 0.16, r * 0.28, -0.5, 0, TAU); ctx.fill();
+    // knot / neck down to the nozzle
+    ctx.fillStyle = "#a61e1e";
+    ctx.beginPath();
+    ctx.moveTo(-6, r * 1.03); ctx.lineTo(6, r * 1.03); ctx.lineTo(9, r + 20); ctx.lineTo(-9, r + 20); ctx.closePath();
+    ctx.fill();
+  }
+
+  else if (objKey === "fish") {
+    const v = volume;
+    const { bw, bh } = fishBody();
+    // spines pop out as it puffs up
+    const spines = 26, sl = 3 + v * 26;
+    ctx.strokeStyle = "#e9b949";
+    ctx.lineWidth = 2.5;
+    for (let i = 0; i < spines; i++) {
+      const a = (i / spines) * TAU;
+      const x = Math.cos(a) * bw, y = Math.sin(a) * bh;
+      ctx.beginPath(); ctx.moveTo(x * 0.95, y * 0.95); ctx.lineTo(x + Math.cos(a) * sl, y + Math.sin(a) * sl); ctx.stroke();
+    }
+    // tail
+    ctx.fillStyle = "#e8a33d";
+    ctx.beginPath();
+    ctx.moveTo(bw * 0.9, 0);
+    ctx.lineTo(bw + 22, -20); ctx.lineTo(bw + 15, 0); ctx.lineTo(bw + 22, 20);
+    ctx.closePath(); ctx.fill();
+    // body
+    const g = ctx.createRadialGradient(-bw * 0.3, -bh * 0.4, 4, 0, 0, bw);
+    g.addColorStop(0, "#fff3bf"); g.addColorStop(0.5, "#fcc419"); g.addColorStop(1, "#e67700");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(0, 0, bw, bh, 0, 0, TAU); ctx.fill();
+    // belly
+    ctx.fillStyle = "#fff9db";
+    ctx.beginPath(); ctx.ellipse(0, bh * 0.4, bw * 0.75, bh * 0.45, 0, 0, Math.PI); ctx.fill();
+    // spots
+    ctx.fillStyle = "#c27c0e60";
+    for (let i = 0; i < 7; i++) { const a = i * 1.7; ctx.beginPath(); ctx.arc(Math.cos(a) * bw * 0.45, Math.sin(a) * bh * 0.35 - bh * 0.15, 3 + v * 3, 0, TAU); ctx.fill(); }
+    // eye gets wider
+    const er = 8 + v * 8;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(-bw * 0.45, -bh * 0.25, er, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#111";
+    ctx.beginPath(); ctx.arc(-bw * 0.48, -bh * 0.25, er * 0.5, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(-bw * 0.5, -bh * 0.3, er * 0.18, 0, TAU); ctx.fill();
+    // mouth around the nozzle
+    ctx.fillStyle = "#c2255c";
+    ctx.beginPath(); ctx.ellipse(-bw * 0.88, bh * 0.45, 8, burpT > 0 ? 10 : 6, 0, 0, TAU); ctx.fill();
+    // fin flaps faster while pumping
+    ctx.fillStyle = "#e8a33d";
+    ctx.save();
+    ctx.translate(-bw * 0.05, bh * 0.1);
+    ctx.rotate(Math.sin(performance.now() / (flow > 0 ? 60 : 220)) * 0.4);
+    ctx.beginPath(); ctx.ellipse(0, 0, 14, 7, 0.4, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+
+  else {
+    // beach ball with spinning panels
+    ctx.rotate(motorAngle * 0.01);
+    const cols = ["#e03131", "#ffffff", "#1c7ed6", "#ffffff", "#fab005", "#ffffff"];
+    for (let i = 0; i < 6; i++) {
+      ctx.fillStyle = cols[i];
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r, (i / 6) * TAU, ((i + 1) / 6) * TAU);
+      ctx.closePath();
+      ctx.fill();
+    }
+    const sh = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.05, 0, 0, r);
+    sh.addColorStop(0, "rgba(255,255,255,0.55)");
+    sh.addColorStop(0.5, "rgba(255,255,255,0)");
+    sh.addColorStop(1, "rgba(0,0,0,0.35)");
+    ctx.fillStyle = sh;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+    ctx.fillStyle = "#f8f9fa";
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.14, 0, TAU); ctx.fill();
+    ctx.rotate(-motorAngle * 0.01);
+    // valve stem at the bottom
+    ctx.fillStyle = "#dee2e6";
+    ctx.fillRect(-6, r - 2, 12, 22);
+    if (reliefT > 0) {
+      for (let i = 0; i < 2; i++) bubbles.push({ x: c.x + rand(-4, 4), y: c.y - r, vx: rand(-60, 60), vy: rand(-160, -80), r: rand(2, 4), age: 0, life: 0.5, ph: 0, air: true });
+    }
+  }
+  ctx.restore();
+}
+
+function drawFX() {
+  for (const s of shreds) {
+    ctx.save();
+    ctx.globalAlpha = s.age > 3 ? 4 - s.age : 1;
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.rot);
+    ctx.fillStyle = "#e03131";
+    ctx.beginPath();
+    ctx.moveTo(-s.w / 2, 0);
+    ctx.quadraticCurveTo(0, -s.h, s.w / 2, 0);
+    ctx.quadraticCurveTo(0, s.h * 0.4, -s.w / 2, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+  for (const b of bubbles) {
+    const k = b.age / b.life;
+    ctx.strokeStyle = b.air ? `rgba(255,255,255,${1 - k})` : `rgba(200,240,255,${1 - k})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (1 + k * 0.5), 0, TAU); ctx.stroke();
+  }
+  for (const s of sparks) {
+    const k = s.age / s.life;
+    ctx.strokeStyle = `rgba(255,${220 - k * 100},120,${1 - k})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(s.x, s.y); ctx.lineTo(s.x - s.vx * 0.03, s.y - s.vy * 0.03); ctx.stroke();
+  }
+  for (const r of rings) {
+    const k = r.age / r.life;
+    ctx.strokeStyle = `rgba(255,255,255,${(1 - k) * 0.8})`;
+    ctx.lineWidth = r.w * (1 - k) + 1;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r + (r.max - r.r) * (1 - Math.pow(1 - k, 3)), 0, TAU); ctx.stroke();
+  }
+  for (const t of texts) {
+    const k = t.age / 1.2;
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.translate(t.x, t.y - k * 40);
+    const pop = t.age < 0.08 ? 1.5 - t.age * 6 : 1;
+    ctx.scale(pop, pop);
+    ctx.font = `900 ${t.size}px system-ui, Arial`;
+    ctx.textAlign = "center";
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = "#000a";
+    ctx.strokeText(t.text, 0, 0);
+    ctx.fillStyle = "#ffd43b";
+    ctx.fillText(t.text, 0, 0);
+    ctx.restore();
+  }
+}
+
+function renderUI() {
+  const rpm = omega * 60 / TAU;
+  $("mV").innerHTML = volts.toFixed(1) + "<small> V</small>";
+  $("mA").innerHTML = amps.toFixed(2) + "<small> A</small>";
+  $("mW").innerHTML = (volts * amps).toFixed(1) + "<small> W</small>";
+  $("mRPM").innerHTML = Math.round(rpm) + "<small> RPM</small>";
+  $("mP").innerHTML = pressure.toFixed(1) + "<small> kPa</small>";
+  const size = popped ? 0 : Math.round(clamp(volume / popAt, 0, 1) * 100);
+  $("mS").innerHTML = size + "<small> %</small>";
+  $("fill").style.width = size + "%";
+  $("fill").style.background = `hsl(${130 - size * 1.3}, 75%, 55%)`;
+
+  let s, c = "#51cf66";
+  if (popped) { s = "POPPED — PRESS AGAIN"; c = "#ff6b6b"; }
+  else if (reliefT > 0) { s = "RELIEF VALVE VENTING"; c = "#ffa94d"; }
+  else if (burpT > 0) { s = "PFFT! TOO FULL"; c = "#ffa94d"; }
+  else if (deflating && volume > 0.01) { s = "LETTING AIR OUT"; c = "#74c0fc"; }
+  else if (pressed && size > 85) { s = objKey === "balloon" ? "ABOUT TO POP!" : "NEARLY FULL"; c = "#ff6b6b"; }
+  else if (pressed && omega < 40) { s = "MOTOR SPINNING UP"; c = "#ffd43b"; }
+  else if (pressed) s = "PUMPING";
+  else if (omega > 5) { s = "MOTOR COASTING"; c = "#adb5bd"; }
+  else { s = "CIRCUIT OPEN"; c = "#8ea597"; }
+  const el = $("status");
+  if (el.textContent !== s) el.textContent = s;
+  el.style.color = c;
+}
+
+// ===================================
+// LOOP
+// ===================================
+
+let prev = performance.now();
+function frame(t) {
+  const dt = Math.min((t - prev) / 1000, 0.033);
+  prev = t;
+  update(dt);
+  render();
+  renderUI();
+  requestAnimationFrame(frame);
+}
+
+resize();
+setBattery(9);
+setPot(0.8);
+setObject("balloon");
+requestAnimationFrame(frame);
+</script>
+<!-- back to index -->
+<style>
+.sims-back{position:fixed;top:12px;left:12px;z-index:2147483000;display:inline-flex;align-items:center;gap:6px;
+padding:6px 12px;border-radius:999px;font:500 13px/1 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+color:#e8edf5;text-decoration:none;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14);
+backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;transition:background .15s}
+.sims-back:hover{background:rgba(0,0,0,.7)}
+.sims-back:focus-visible{outline:2px solid #7cc4ff;outline-offset:2px}
+</style>
+<a class="sims-back" href="index.html">&larr; All sims</a>
+</body>
+</html>

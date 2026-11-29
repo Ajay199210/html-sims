@@ -1,0 +1,1179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Punching Bag Impulse Simulator</title>
+<style>
+* { box-sizing: border-box; }
+
+:root {
+  --bg: #0e0f12;
+  --panel: #17191f;
+  --border: #2e323c;
+  --text: #eef0f4;
+  --muted: #959cab;
+  --accent: #ff5a4f;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top, #1c1f27, var(--bg) 70%);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.container { width: 100%; max-width: 880px; padding: 24px; text-align: center; }
+
+h1 { font-size: 27px; margin: 0 0 6px; letter-spacing: .5px; }
+.subtitle { color: var(--muted); margin-bottom: 20px; font-size: 14px; }
+
+.stage {
+  position: relative;
+  height: 480px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+#view { width: 100%; height: 100%; display: block; }
+
+.badge {
+  position: absolute;
+  top: 12px;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  border: 1px solid #ffffff22;
+  color: #fff;
+  background: #000a;
+  pointer-events: none;
+}
+.badge.left { left: 12px; }
+.badge.right { right: 12px; }
+
+.hint {
+  position: absolute;
+  bottom: 10px;
+  left: 0; right: 0;
+  font-size: 12px;
+  color: #ffffff80;
+  pointer-events: none;
+}
+
+.info {
+  margin-top: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 18px;
+  text-align: left;
+  align-items: end;
+}
+
+.unit { color: var(--muted); font-size: 11px; letter-spacing: 2px; }
+.value { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.value small { font-size: 13px; color: var(--muted); font-weight: 500; }
+
+.bar { margin-top: 10px; background: #2a2d36; height: 10px; border-radius: 20px; overflow: hidden; }
+.bar-fill { width: 0%; height: 100%; background: #ffd43b; transition: width .08s; }
+
+.status { margin-top: 10px; font-size: 13px; font-weight: 600; letter-spacing: 1px; color: var(--accent); }
+
+.controls {
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: #c0c6d2;
+  font-size: 13px;
+}
+
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 12px; line-height: 2.1; text-align: left; }
+
+kbd {
+  background: #343946;
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid #555c6c;
+  margin-right: 6px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+.row .label { color: var(--muted); font-size: 11px; letter-spacing: 1.5px; align-self: center; margin-right: 4px; }
+
+button {
+  background: #252933;
+  border: 1px solid #4d5464;
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  user-select: none;
+  touch-action: none;
+}
+button:hover { background: #303542; }
+button:active, button.pressed { background: #3d4352; }
+button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 680px) {
+  .info { grid-template-columns: 1fr 1fr; }
+  .info > :first-child { grid-column: 1 / -1; }
+  .keys { grid-template-columns: 1fr 1fr; }
+  .stage { height: 420px; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <h1>Punching Bag</h1>
+  <div class="subtitle">Fast, repeatable impulses — every punch is a sharp hit you can chain into combos</div>
+
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="badge left" id="modeBadge">HEAVY BAG</div>
+    <div class="badge right" id="comboBadge">COMBO 0</div>
+    <div class="hint" id="hint">Click the bag to punch · hold to charge a power punch · J K U on the keyboard</div>
+  </div>
+
+  <div class="info">
+    <div>
+      <div class="unit">PUNCHES PER SECOND</div>
+      <div class="value" id="hps">0.0</div>
+      <div class="bar"><div class="bar-fill" id="bar"></div></div>
+      <div class="status" id="status" aria-live="polite">READY</div>
+    </div>
+    <div>
+      <div class="unit">LAST HIT</div>
+      <div class="value" id="force">— <small>N</small></div>
+    </div>
+    <div>
+      <div class="unit">BEST COMBO</div>
+      <div class="value" id="best">0</div>
+    </div>
+    <div>
+      <div class="unit">TOTAL</div>
+      <div class="value" id="total">0</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="keys">
+      <div><kbd>J</kbd>Jab (fast)</div>
+      <div><kbd>K</kbd>Cross (heavy)</div>
+      <div><kbd>U</kbd>Uppercut</div>
+      <div><kbd>SPACE</kbd>Hold to charge, release</div>
+      <div><kbd>1 2</kbd>Heavy bag / Speed bag</div>
+      <div><kbd>R</kbd>Reset · <kbd>M</kbd>Sound</div>
+    </div>
+
+    <div class="row">
+      <button id="btnJab">Jab</button>
+      <button id="btnCross">Cross</button>
+      <button id="btnUpper">Uppercut</button>
+      <button id="btnPower">Hold for power</button>
+    </div>
+
+    <div class="row" id="modeRow">
+      <span class="label">MODE</span>
+      <button data-mode="heavy">1 · Heavy bag</button>
+      <button data-mode="speed">2 · Speed bag</button>
+      <button id="btnReset">Reset stats</button>
+      <button id="btnSound">Sound: on</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===================================
+// PUNCHING BAG IMPULSE SIMULATOR
+// ===================================
+
+const $ = id => document.getElementById(id);
+const stage = $("stage");
+const view = $("view");
+const ctx = view.getContext("2d");
+const bgLayer = document.createElement("canvas");
+const bgc = bgLayer.getContext("2d");
+
+let W = 0, H = 0, DPR = 1, FLOOR = 0;
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const TAU = Math.PI * 2;
+
+// ---------- PUNCHES ----------
+const PUNCHES = {
+  jab:   { name: "JAB",      impulse: 0.55, force: 900,  dent: 9,  shake: 3,  stop: 0.03, travel: 0.05 },
+  cross: { name: "CROSS",    impulse: 1.05, force: 2100, dent: 15, shake: 7,  stop: 0.06, travel: 0.07 },
+  upper: { name: "UPPERCUT", impulse: 0.8,  force: 1700, dent: 12, shake: 6,  stop: 0.05, travel: 0.07, lift: 1 },
+  power: { name: "POWER!",   impulse: 2.3,  force: 4800, dent: 24, shake: 16, stop: 0.11, travel: 0.08 }
+};
+
+// ---------- HEAVY BAG ----------
+const BAG_W = 112, BAG_H = 300, CHAIN = 92;
+const GRAV_L = 1300;            // g / length factor
+const SWING_DAMP = 0.55;
+const MAX_SWING = 0.55;         // radians, a heavy bag doesn't fly up to the ceiling
+
+const bag = {
+  pivot: { x: 0, y: 0 },
+  a: 0, va: 0,                  // swing angle
+  lift: 0, vlift: 0,            // vertical bounce (uppercuts)
+  squash: 0, vsquash: 0,        // whole-bag wobble
+  dents: []                     // local dents {y, side, d, vd}
+};
+
+// ---------- SPEED BAG ----------
+const SB_LEN = 92, SB_W = 62;
+const speedBag = { pivot: { x: 0, y: 0 }, a: 0, va: 0, lastBoard: 0 };
+const SB_LIMIT = 2.0;           // radians, where it hits the board behind
+
+// ---------- STATE ----------
+let mode = "heavy";
+let gloves = [];
+let particles = [];
+let rings = [];
+let texts = [];
+let hitStop = 0;
+let shakeT = 0, shakeAmp = 0;
+let flash = 0;
+let charging = false, charge = 0, chargeSource = null;
+let pressStart = 0, pressPoint = null, pointerHeld = false;
+let nextHand = 1;               // alternates gloves for clicks
+
+let combo = 0, bestCombo = 0, lastHitTime = -10, total = 0;
+let hitTimes = [];
+let lastForce = null;
+let now = 0;
+
+// ===================================
+// SOUND
+// ===================================
+
+let audio = null;
+let soundOn = true;
+
+function initAudio() {
+  if (audio) { if (audio.ac.state === "suspended") audio.ac.resume(); return; }
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const master = ac.createGain(); master.gain.value = 0.85;
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -12;
+    master.connect(comp); comp.connect(ac.destination);
+    const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    // charging tension
+    const o = ac.createOscillator(); o.type = "sawtooth"; o.frequency.value = 60;
+    const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 300; f.Q.value = 8;
+    const g = ac.createGain(); g.gain.value = 0;
+    o.connect(f); f.connect(g); g.connect(master); o.start();
+
+    audio = { ac, master, buf, charge: { o, f, g } };
+  } catch (e) { audio = null; $("btnSound").textContent = "Sound unavailable"; }
+}
+
+const canPlay = () => audio && soundOn;
+const panFor = x => clamp((x / W) * 2 - 1, -0.8, 0.8);
+
+function noise(x, at, dur, type, freq, q, vol, sweepTo) {
+  if (!canPlay()) return;
+  const { ac, master, buf } = audio;
+  const t = ac.currentTime + at;
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(freq, t);
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const p = ac.createStereoPanner(); p.pan.value = panFor(x);
+  src.connect(f); f.connect(g); g.connect(p); p.connect(master);
+  src.start(t, Math.random() * 1.5, dur + 0.05);
+}
+
+function tone(x, at, type, from, to, dur, vol) {
+  if (!canPlay()) return;
+  const { ac, master } = audio;
+  const t = ac.currentTime + at;
+  const o = ac.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const p = ac.createStereoPanner(); p.pan.value = panFor(x);
+  o.connect(g); g.connect(p); p.connect(master);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+
+function sndWhoosh(x, k) { noise(x, 0, 0.08 + k * 0.04, "bandpass", 900, 1.2, 0.06 + k * 0.08, 2500); }
+
+function sndHeavyHit(x, k) {
+  noise(x, 0, 0.025, "highpass", 1800, 0.7, 0.35 + k * 0.25);                 // glove slap
+  tone(x, 0, "sine", 120 + k * 20, 42, 0.16 + k * 0.12, 0.45 + k * 0.4);       // deep whump
+  noise(x, 0, 0.12 + k * 0.1, "lowpass", 380 + k * 200, 0.8, 0.35 + k * 0.4);  // sand body
+  if (k > 0.8) noise(x, 0, 0.35, "lowpass", 160, 0.7, 0.5, 60);                // boom tail
+}
+
+function sndChain(x, k) {
+  const n = 2 + Math.floor(k * 4);
+  for (let i = 0; i < n; i++) {
+    const f = rand(2600, 5200);
+    tone(x, rand(0.02, 0.14), "square", f, f * 0.97, 0.03, 0.012 + k * 0.02);
+  }
+}
+
+function sndSpeedHit(x) {
+  noise(x, 0, 0.02, "highpass", 2200, 0.7, 0.4);
+  tone(x, 0, "sine", 320, 140, 0.05, 0.35);
+}
+
+function sndBoard(x, k) {
+  tone(x, 0, "sine", 210, 120, 0.06, 0.2 + k * 0.3);
+  noise(x, 0, 0.04, "bandpass", 1100, 2, 0.2 + k * 0.25);
+}
+
+function sndCombo(level) {
+  const base = 660 + level * 80;
+  [1, 1.25, 1.5].forEach((m, i) => tone(W / 2, i * 0.06, "triangle", base * m, base * m, 0.18, 0.08));
+}
+
+function updateChargeSound() {
+  if (!audio) return;
+  const t = audio.ac.currentTime;
+  const c = audio.charge;
+  c.o.frequency.setTargetAtTime(55 + charge * 90, t, 0.04);
+  c.f.frequency.setTargetAtTime(200 + charge * 1200, t, 0.04);
+  c.g.gain.setTargetAtTime(soundOn && charging ? 0.02 + charge * 0.07 : 0, t, 0.03);
+}
+
+function toggleSound() {
+  initAudio();
+  if (!audio) return;
+  soundOn = !soundOn;
+  $("btnSound").textContent = "Sound: " + (soundOn ? "on" : "off");
+}
+
+// ===================================
+// LAYOUT
+// ===================================
+
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  W = stage.clientWidth;
+  H = stage.clientHeight;
+  [view, bgLayer].forEach(c => {
+    c.width = Math.round(W * DPR);
+    c.height = Math.round(H * DPR);
+    c.getContext("2d").setTransform(DPR, 0, 0, DPR, 0, 0);
+  });
+  FLOOR = H - 50;
+  bag.pivot = { x: W / 2, y: 26 };
+  speedBag.pivot = { x: W / 2, y: H * 0.36 };
+  drawBackground();
+}
+window.addEventListener("resize", resize);
+
+function drawBackground() {
+  const g = bgc;
+  const wall = g.createLinearGradient(0, 0, 0, FLOOR);
+  wall.addColorStop(0, "#23252c");
+  wall.addColorStop(1, "#30323a");
+  g.fillStyle = wall;
+  g.fillRect(0, 0, W, H);
+
+  // brick wall
+  g.fillStyle = "#00000022";
+  for (let y = 0; y < FLOOR; y += 22) {
+    g.fillRect(0, y, W, 2);
+    const off = (y / 22) % 2 ? 0 : 24;
+    for (let x = off; x < W; x += 48) g.fillRect(x, y, 2, 22);
+  }
+
+  // spotlight
+  const spot = g.createRadialGradient(W / 2, 0, 20, W / 2, H * 0.4, H * 0.8);
+  spot.addColorStop(0, "#fff2d040");
+  spot.addColorStop(1, "#fff2d000");
+  g.fillStyle = spot;
+  g.fillRect(0, 0, W, H);
+
+  // ceiling beam
+  g.fillStyle = "#1a1c21";
+  g.fillRect(0, 0, W, 22);
+  g.fillStyle = "#3b3f49";
+  g.fillRect(0, 20, W, 3);
+
+  // painted slogan
+  g.save();
+  g.font = "900 54px system-ui, Arial";
+  g.fillStyle = "#ffffff08";
+  g.textAlign = "center";
+  g.fillText("NO PAIN · NO GAIN", W / 2, FLOOR - 40);
+  g.restore();
+
+  // floor mat
+  const fl = g.createLinearGradient(0, FLOOR, 0, H);
+  fl.addColorStop(0, "#3a1d1d");
+  fl.addColorStop(1, "#1d0f0f");
+  g.fillStyle = fl;
+  g.fillRect(0, FLOOR, W, H - FLOOR);
+  g.fillStyle = "#c92a2a";
+  g.fillRect(0, FLOOR, W, 3);
+}
+
+// ===================================
+// PUNCHING
+// ===================================
+
+// Turns a stage point into the bag's local coordinates
+function toBagLocal(x, y) {
+  const px = bag.pivot.x, py = bag.pivot.y + bag.lift;
+  const dx = x - px, dy = y - py;
+  const c = Math.cos(-bag.a), s = Math.sin(-bag.a);
+  return { x: dx * c - dy * s, y: dx * s + dy * c };
+}
+function fromBagLocal(lx, ly) {
+  const c = Math.cos(bag.a), s = Math.sin(bag.a);
+  return { x: bag.pivot.x + lx * c - ly * s, y: bag.pivot.y + bag.lift + lx * s + ly * c };
+}
+
+function throwPunch(typeKey, side, ly, power) {
+  if (mode === "speed") return throwSpeedPunch(typeKey, power);
+  const P = PUNCHES[typeKey];
+  ly = clamp(ly ?? (CHAIN + BAG_H * rand(0.38, 0.55)), CHAIN + 30, CHAIN + BAG_H - 25);
+  if (typeKey === "upper") ly = CHAIN + BAG_H - rand(30, 60);
+  const k = typeKey === "power" ? power : P.impulse / 1.05;
+
+  gloves.push({
+    side, ly, type: typeKey, t: 0,
+    travel: P.travel, hold: 0.05 + k * 0.03, back: 0.12,
+    hit: false, power, color: side < 0 ? "#e03131" : "#1c7ed6", upper: !!P.lift
+  });
+  sndWhoosh(bag.pivot.x + side * -150, k);
+}
+
+function landPunch(gl) {
+  const P = PUNCHES[gl.type];
+  const mult = gl.type === "power" ? 0.4 + gl.power * 0.6 : 1;
+  // glove from the left (side -1) pushes the bottom of the bag to the right,
+  // which is a negative angle in canvas rotation
+  const lever = gl.ly / (CHAIN + BAG_H);    // hitting lower has more leverage
+  bag.va += gl.side * P.impulse * mult * (0.25 + lever * 0.25);
+  bag.vsquash += 2.2 * mult * (P.dent / 15);
+  if (P.lift) bag.vlift -= 260 * mult;
+  bag.dents.push({ y: gl.ly, side: gl.side, d: 0, vd: P.dent * 22 * mult });
+  if (bag.dents.length > 8) bag.dents.shift();
+
+  const hitX = gl.side * (BAG_W / 2);
+  const pt = fromBagLocal(hitX, gl.ly);
+  const force = Math.round(P.force * mult * rand(0.92, 1.08));
+  lastForce = force;
+
+  impactFX(pt.x, pt.y, mult * (P.dent / 15), gl.side, gl.type === "power");
+  hitStop = Math.max(hitStop, P.stop * mult);
+  shakeT = Math.max(shakeT, 0.08 + 0.12 * mult);
+  shakeAmp = Math.max(shakeAmp, P.shake * mult);
+  if (gl.type === "power") flash = 0.25 * gl.power;
+
+  sndHeavyHit(pt.x, clamp(mult * P.impulse / 1.6, 0.2, 1.4));
+  sndChain(bag.pivot.x, clamp(Math.abs(bag.va) / 2, 0.1, 1));
+
+  registerHit(gl.type === "power" ? "POWER!" : P.name, pt.x, pt.y);
+}
+
+// ---------- speed bag ----------
+function throwSpeedPunch(typeKey, power) {
+  const side = -1;
+  gloves.push({ side, ly: 0, type: typeKey, t: 0, travel: 0.04, hold: 0.03, back: 0.08, hit: false, power, color: nextHand > 0 ? "#e03131" : "#1c7ed6", speed: true });
+  nextHand *= -1;
+  sndWhoosh(speedBag.pivot.x - 100, 0.3);
+}
+
+function landSpeedPunch(gl) {
+  // only connects when the bag is hanging in front of you
+  if (speedBag.a > 0.9 || speedBag.a < -1.2) {
+    texts.push({ text: "miss", x: speedBag.pivot.x - 60, y: speedBag.pivot.y + 40, age: 0, size: 16, color: "#adb5bd" });
+    return;
+  }
+  const mult = gl.type === "power" ? 0.6 + gl.power * 0.6 : gl.type === "cross" ? 1.15 : 1;
+  speedBag.va += 15 * mult;
+  const tip = speedTip();
+  impactFX(tip.x, tip.y, 0.5 * mult, 1, false, true);
+  hitStop = Math.max(hitStop, 0.015);
+  shakeT = Math.max(shakeT, 0.05);
+  shakeAmp = Math.max(shakeAmp, 2);
+  lastForce = Math.round(420 * mult * rand(0.9, 1.1));
+  sndSpeedHit(tip.x);
+  registerHit(null, tip.x, tip.y);
+}
+
+function speedTip() {
+  const a = speedBag.a;
+  return { x: speedBag.pivot.x + Math.sin(a) * SB_LEN * 0.7, y: speedBag.pivot.y + 14 + Math.cos(a) * SB_LEN * 0.7 };
+}
+
+// ---------- combo bookkeeping ----------
+function registerHit(label, x, y) {
+  total++;
+  hitTimes.push(now);
+  combo = now - lastHitTime < 0.65 ? combo + 1 : 1;
+  lastHitTime = now;
+  if (combo > bestCombo) bestCombo = combo;
+
+  // label the heavier punches only, and keep the screen readable during fast flurries
+  if (label && label !== "JAB") {
+    const small = texts.filter(t => !t.big);
+    if (small.length >= 3) texts.splice(texts.indexOf(small[0]), 1);
+    texts.push({ text: label, x: x + rand(-20, 20), y: y - 20, age: 0, size: label === "POWER!" ? 34 : 20, color: label === "POWER!" ? "#ffd43b" : "#fff" });
+  }
+
+  const milestones = [10, 25, 50, 100, 200];
+  const m = milestones.indexOf(combo);
+  if (m >= 0) {
+    texts.push({ text: `${combo} HIT COMBO!`, x: W / 2, y: 90, age: -0.1, size: 36, color: "#ff922b", big: true });
+    sndCombo(m);
+    flash = Math.max(flash, 0.12);
+  }
+}
+
+// ---------- effects ----------
+function impactFX(x, y, k, dir, power, small) {
+  rings.push({ x, y, r: 6, max: 30 + k * 60, age: 0, life: 0.18 + k * 0.08, w: 3 + k * 3 });
+
+  // comic impact lines
+  const lines = small ? 6 : 8 + Math.floor(k * 8);
+  for (let i = 0; i < lines; i++) {
+    const a = rand(0, TAU);
+    particles.push({ kind: "line", x, y, a, r0: 14 + rand(0, 6), r1: 30 + k * rand(30, 70), age: 0, life: 0.12 + k * 0.05 });
+  }
+  if (small) return;
+
+  // dust puffs out of the bag
+  for (let i = 0; i < 4 + k * 10; i++) {
+    const a = Math.atan2(rand(-0.6, 0.6), dir) + rand(-0.8, 0.8);
+    const s = rand(40, 180) * (0.6 + k);
+    particles.push({ kind: "dust", x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, age: 0, life: rand(0.4, 0.9), size: rand(6, 14) });
+  }
+  // sweat drops
+  for (let i = 0; i < 2 + k * 6; i++) {
+    const a = Math.atan2(rand(-1, 0.2), dir) + rand(-0.6, 0.6);
+    const s = rand(150, 380) * (0.6 + k * 0.5);
+    particles.push({ kind: "drop", x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, age: 0, life: rand(0.4, 0.8), size: rand(1.5, 3) });
+  }
+  if (power) {
+    for (let i = 0; i < 20; i++) {
+      const a = rand(0, TAU), s = rand(200, 600);
+      particles.push({ kind: "spark", x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, age: 0, life: rand(0.25, 0.5) });
+    }
+  }
+}
+
+// ===================================
+// INPUT
+// ===================================
+
+function stagePoint(e) {
+  const r = stage.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+stage.addEventListener("pointerdown", e => {
+  initAudio();
+  stage.setPointerCapture(e.pointerId);
+  pointerHeld = true;
+  pressStart = performance.now();
+  pressPoint = stagePoint(e);
+  charging = true;
+  charge = 0;
+  chargeSource = "pointer";
+});
+
+stage.addEventListener("pointerup", () => {
+  if (!pointerHeld) return;
+  pointerHeld = false;
+  const held = (performance.now() - pressStart) / 1000;
+  const p = pressPoint;
+  const wasCharge = charge;
+  charging = false;
+  charge = 0;
+
+  if (mode === "speed") {
+    throwPunch(held > 0.25 ? "power" : "jab", -1, null, wasCharge);
+    return;
+  }
+  const loc = toBagLocal(p.x, p.y);
+  const side = loc.x < 0 ? -1 : 1;          // punch from whichever side you clicked
+  if (held > 0.25) throwPunch("power", side, loc.y, Math.max(0.3, wasCharge));
+  else {
+    throwPunch(nextHand > 0 ? "jab" : "cross", side, loc.y);
+    nextHand *= -1;
+  }
+});
+stage.addEventListener("pointercancel", () => { pointerHeld = false; charging = false; charge = 0; });
+
+window.addEventListener("keydown", e => {
+  initAudio();
+  const k = e.key.toLowerCase();
+  if (k === " ") e.preventDefault();
+  if (k === "j") throwPunch("jab", -1);       // key repeat = rapid jabs
+  else if (k === "k") throwPunch("cross", -1);
+  else if (k === "u") throwPunch("upper", -1);
+  else if (e.repeat) return;
+  else if (k === " ") { charging = true; charge = 0; chargeSource = "key"; }
+  else if (k === "1") setMode("heavy");
+  else if (k === "2") setMode("speed");
+  else if (k === "r") resetStats();
+  else if (k === "m") toggleSound();
+});
+
+window.addEventListener("keyup", e => {
+  if (e.key === " " && charging && chargeSource === "key") {
+    const c = charge;
+    charging = false; charge = 0;
+    throwPunch("power", -1, null, Math.max(0.3, c));
+  }
+});
+
+window.addEventListener("blur", () => { charging = false; charge = 0; pointerHeld = false; });
+
+function tapButton(id, fn) {
+  const b = $(id);
+  b.addEventListener("pointerdown", e => { e.preventDefault(); initAudio(); fn(); });
+}
+tapButton("btnJab", () => throwPunch("jab", -1));
+tapButton("btnCross", () => throwPunch("cross", -1));
+tapButton("btnUpper", () => throwPunch("upper", -1));
+
+const powerBtn = $("btnPower");
+powerBtn.addEventListener("pointerdown", e => {
+  e.preventDefault(); initAudio();
+  powerBtn.setPointerCapture(e.pointerId);
+  powerBtn.classList.add("pressed");
+  charging = true; charge = 0; chargeSource = "button";
+});
+powerBtn.addEventListener("pointerup", () => {
+  powerBtn.classList.remove("pressed");
+  if (charging && chargeSource === "button") {
+    const c = charge;
+    charging = false; charge = 0;
+    throwPunch("power", -1, null, Math.max(0.3, c));
+  }
+});
+
+document.querySelectorAll("#modeRow [data-mode]").forEach(b => b.addEventListener("click", () => setMode(b.dataset.mode)));
+$("btnReset").addEventListener("click", resetStats);
+$("btnSound").addEventListener("click", toggleSound);
+
+function setMode(m) {
+  mode = m;
+  gloves = [];
+  $("modeBadge").textContent = m === "heavy" ? "HEAVY BAG" : "SPEED BAG";
+  $("hint").textContent = m === "heavy"
+    ? "Click the bag to punch · hold to charge a power punch · J K U on the keyboard"
+    : "Tap fast and keep the rhythm · hold J for a rapid-fire roll";
+  document.querySelectorAll("#modeRow [data-mode]").forEach(b => b.classList.toggle("active", b.dataset.mode === m));
+  bag.a = bag.va = 0;
+  speedBag.a = speedBag.va = 0;
+}
+
+function resetStats() {
+  combo = bestCombo = total = 0;
+  hitTimes = [];
+  lastForce = null;
+}
+
+// ===================================
+// UPDATE
+// ===================================
+
+function update(dt) {
+  now += dt;
+
+  // charging (progressive)
+  if (charging) {
+    const held = chargeSource === "pointer" ? (performance.now() - pressStart) / 1000 : 1;
+    if (held > 0.2) charge = Math.min(1, charge + (0.45 + charge * 1.6) * dt);
+  }
+  updateChargeSound();
+
+  // gloves fly in, land, retract
+  for (let i = gloves.length - 1; i >= 0; i--) {
+    const g = gloves[i];
+    g.t += dt;
+    if (!g.hit && g.t >= g.travel) {
+      g.hit = true;
+      g.speed ? landSpeedPunch(g) : landPunch(g);
+    }
+    if (g.t > g.travel + g.hold + g.back) gloves.splice(i, 1);
+  }
+
+  // freeze-frame on impact
+  if (hitStop > 0) {
+    hitStop -= dt;
+    updateFX(dt * 0.15);
+    return;
+  }
+
+  // heavy bag: pendulum + springs
+  const lcm = CHAIN + BAG_H / 2;
+  bag.va += (-(GRAV_L / lcm) * Math.sin(bag.a) - SWING_DAMP * bag.va) * dt;
+  bag.a += bag.va * dt;
+  if (Math.abs(bag.a) > MAX_SWING) {          // soft limit: heavy sand bag resists
+    bag.a = Math.sign(bag.a) * MAX_SWING;
+    bag.va *= -0.2;
+  }
+
+  bag.vlift += (-180 * bag.lift - 10 * bag.vlift) * dt;
+  bag.lift += bag.vlift * dt;
+  bag.lift = clamp(bag.lift, -60, 10);
+
+  bag.vsquash += (-260 * bag.squash - 9 * bag.vsquash) * dt;
+  bag.squash += bag.vsquash * dt;
+
+  for (let i = bag.dents.length - 1; i >= 0; i--) {
+    const d = bag.dents[i];
+    d.vd += (-900 * d.d - 22 * d.vd) * dt;     // dent pops back with a jiggle
+    d.d += d.vd * dt;
+    if (Math.abs(d.d) < 0.05 && Math.abs(d.vd) < 2) bag.dents.splice(i, 1);
+  }
+
+  // speed bag: fast pendulum bouncing off the board
+  const sb = speedBag;
+  sb.va += (-(GRAV_L * 1.6 / SB_LEN) * Math.sin(sb.a) - 0.8 * sb.va) * dt;
+  sb.a += sb.va * dt;
+  if (sb.a > SB_LIMIT && sb.va > 0) {
+    sb.a = SB_LIMIT; const v = sb.va; sb.va = -v * 0.78;
+    if (mode === "speed") sndBoard(sb.pivot.x, clamp(v / 15, 0.1, 1));
+  }
+  if (sb.a < -SB_LIMIT && sb.va < 0) {
+    sb.a = -SB_LIMIT; const v = -sb.va; sb.va = v * 0.78;
+    if (mode === "speed") sndBoard(sb.pivot.x, clamp(v / 15, 0.1, 1));
+  }
+
+  updateFX(dt);
+}
+
+function updateFX(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.age += dt;
+    if (p.age > p.life) { particles.splice(i, 1); continue; }
+    if (p.kind === "dust") { p.vx *= 1 - 3 * dt; p.vy = p.vy * (1 - 3 * dt) - 30 * dt; }
+    if (p.kind === "drop" || p.kind === "spark") p.vy += 900 * dt;
+    if (p.vx !== undefined) { p.x += p.vx * dt; p.y += p.vy * dt; }
+  }
+  for (let i = rings.length - 1; i >= 0; i--) { rings[i].age += dt; if (rings[i].age > rings[i].life) rings.splice(i, 1); }
+  for (let i = texts.length - 1; i >= 0; i--) { texts[i].age += dt; if (texts[i].age > (texts[i].big ? 1.2 : 0.6)) texts.splice(i, 1); }
+  shakeT = Math.max(0, shakeT - dt);
+  if (!shakeT) shakeAmp = 0;
+  flash = Math.max(0, flash - dt * 3);
+  if (now - lastHitTime > 0.65 && combo) combo = 0;
+}
+
+// ===================================
+// RENDER
+// ===================================
+
+function render() {
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  if (shakeT > 0) ctx.translate(rand(-1, 1) * shakeAmp, rand(-1, 1) * shakeAmp);
+
+  ctx.drawImage(bgLayer, 0, 0, W, H);
+
+  if (mode === "heavy") drawHeavyBag();
+  else drawSpeedBag();
+
+  drawGloves();
+  drawFX();
+
+  ctx.restore();
+
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(255,245,225,${flash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // charge meter around the cursor / centre
+  if (charging && charge > 0) {
+    const p = chargeSource === "pointer" ? pressPoint : { x: W / 2, y: H / 2 };
+    ctx.save();
+    ctx.strokeStyle = `hsl(${50 - charge * 50}, 100%, 60%)`;
+    ctx.lineWidth = 5;
+    ctx.shadowColor = ctx.strokeStyle;
+    ctx.shadowBlur = 10 + charge * 15;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 26 + rand(-1, 1) * charge * 2, -Math.PI / 2, -Math.PI / 2 + charge * TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawHeavyBag() {
+  const px = bag.pivot.x, py = bag.pivot.y;
+
+  // mount
+  ctx.fillStyle = "#555b66";
+  ctx.fillRect(px - 16, 14, 32, 12);
+
+  ctx.save();
+  ctx.translate(px, py + bag.lift);
+  ctx.rotate(bag.a);
+
+  // chain (slack shows when the bag is lifted)
+  const slack = clamp(-bag.lift / 60, 0, 1);
+  ctx.strokeStyle = "#9aa1ad";
+  ctx.lineWidth = 3;
+  const links = 9;
+  for (let i = 0; i < links; i++) {
+    const y = (i / links) * (CHAIN - 30) - bag.lift * (1 - i / links) * 0.0;
+    const wob = Math.sin(i * 1.3 + now * 20) * slack * 6 + Math.sin(i) * Math.abs(bag.va) * 1.2;
+    ctx.beginPath();
+    ctx.ellipse(wob, y + 4, i % 2 ? 2 : 4, 5, 0, 0, TAU);
+    ctx.stroke();
+  }
+  // straps into the bag
+  ctx.strokeStyle = "#2b2b2b";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  [-40, -14, 14, 40].forEach(x => { ctx.moveTo(0, CHAIN - 30); ctx.lineTo(x, CHAIN + 6); });
+  ctx.stroke();
+
+  // bag body with dents
+  const sq = bag.squash * 0.06;
+  const top = CHAIN, bottom = CHAIN + BAG_H;
+  const half = BAG_W / 2 * (1 + sq);
+  const steps = 30;
+  const edge = (side, y) => {
+    let x = side * half;
+    for (const d of bag.dents) {
+      const fall = Math.exp(-Math.pow((y - d.y) / 34, 2));
+      if (d.side === side) x -= side * d.d * fall;            // pushed in where hit
+      else x += side * d.d * 0.25 * fall;                     // slight bulge on the far side
+    }
+    return x;
+  };
+
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const y = top + 14 + (i / steps) * (BAG_H - 28);
+    const x = edge(-1, y);
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.quadraticCurveTo(edge(-1, bottom) * 0.9, bottom, 0, bottom + 2);
+  ctx.quadraticCurveTo(edge(1, bottom) * 0.9, bottom, edge(1, bottom - 14), bottom - 14);
+  for (let i = steps; i >= 0; i--) {
+    const y = top + 14 + (i / steps) * (BAG_H - 28);
+    ctx.lineTo(edge(1, y), y);
+  }
+  ctx.quadraticCurveTo(edge(1, top) * 0.9, top, 0, top - 1);
+  ctx.quadraticCurveTo(edge(-1, top) * 0.9, top, edge(-1, top + 14), top + 14);
+  ctx.closePath();
+
+  const leather = ctx.createLinearGradient(-half, 0, half, 0);
+  leather.addColorStop(0, "#5c0f0f");
+  leather.addColorStop(0.3, "#c92a2a");
+  leather.addColorStop(0.55, "#a61e1e");
+  leather.addColorStop(1, "#3d0a0a");
+  ctx.fillStyle = leather;
+  ctx.fill();
+  ctx.strokeStyle = "#2a0606";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  ctx.save();
+  ctx.clip();
+  // bands and stitching
+  ctx.fillStyle = "#1a1a1a";
+  ctx.fillRect(-80, top + 40, 160, 22);
+  ctx.fillRect(-80, bottom - 62, 160, 22);
+  ctx.strokeStyle = "#ffffff30";
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  ctx.moveTo(-80, top + 38); ctx.lineTo(80, top + 38);
+  ctx.moveTo(-80, bottom - 38); ctx.lineTo(80, bottom - 38);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#ffffffd0";
+  ctx.font = "900 26px system-ui, Arial";
+  ctx.textAlign = "center";
+  ctx.save();
+  ctx.translate(0, top + BAG_H / 2 + 10);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText("IMPULSE", 0, 9);
+  ctx.restore();
+  // dent shading
+  for (const d of bag.dents) {
+    if (d.d <= 0) continue;
+    const g = ctx.createRadialGradient(d.side * half * 0.85, d.y, 0, d.side * half * 0.85, d.y, 40);
+    g.addColorStop(0, `rgba(0,0,0,${clamp(d.d / 30, 0, 0.45)})`);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(-80, d.y - 50, 160, 100);
+  }
+  // highlight
+  ctx.fillStyle = "#ffffff18";
+  ctx.fillRect(-half * 0.55, top, 10, BAG_H);
+  ctx.restore();
+
+  ctx.restore();
+
+  // shadow on the floor
+  const bx = px - Math.sin(bag.a) * (CHAIN + BAG_H);
+  ctx.fillStyle = "rgba(0,0,0,0.35)";
+  ctx.beginPath();
+  ctx.ellipse(bx, FLOOR + 10, 70, 9, 0, 0, TAU);
+  ctx.fill();
+}
+
+function drawSpeedBag() {
+  const p = speedBag.pivot;
+  // board
+  ctx.fillStyle = "#6b4423";
+  ctx.fillRect(p.x - 150, p.y - 26, 300, 22);
+  ctx.fillStyle = "#8a5a30";
+  ctx.fillRect(p.x - 150, p.y - 26, 300, 5);
+  ctx.fillStyle = "#3d2614";
+  ctx.fillRect(p.x - 6, p.y - 120, 12, 96);       // wall bracket
+  // swivel
+  ctx.fillStyle = "#adb5bd";
+  ctx.fillRect(p.x - 5, p.y - 4, 10, 12);
+
+  ctx.save();
+  ctx.translate(p.x, p.y + 8);
+  ctx.rotate(-speedBag.a);
+  ctx.scale(1, 1);
+  // teardrop bag hanging down from the swivel
+  const L = SB_LEN, w = SB_W / 2;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.bezierCurveTo(w * 0.5, 4, w, L * 0.45, w * 0.95, L * 0.7);
+  ctx.bezierCurveTo(w * 0.9, L * 0.95, w * 0.35, L, 0, L);
+  ctx.bezierCurveTo(-w * 0.35, L, -w * 0.9, L * 0.95, -w * 0.95, L * 0.7);
+  ctx.bezierCurveTo(-w, L * 0.45, -w * 0.5, 4, 0, 0);
+  const g = ctx.createLinearGradient(-w, 0, w, 0);
+  g.addColorStop(0, "#5c0f0f");
+  g.addColorStop(0.35, "#e03131");
+  g.addColorStop(1, "#4a0c0c");
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.strokeStyle = "#2a0606";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.strokeStyle = "#ffffff35";
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath(); ctx.moveTo(0, 6); ctx.lineTo(0, L - 4); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // motion blur hint
+  if (Math.abs(speedBag.va) > 10) {
+    ctx.strokeStyle = "rgba(255,255,255,0.12)";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y + 8, SB_LEN * 0.8, Math.PI / 2 - speedBag.a - 0.3, Math.PI / 2 - speedBag.a + 0.3);
+    ctx.stroke();
+  }
+}
+
+function drawGloves() {
+  for (const g of gloves) {
+    let target, from;
+    if (g.speed) {
+      const tip = speedTip();
+      target = { x: tip.x - 26, y: tip.y + 4 };
+      from = { x: target.x - 220, y: target.y + 70 };
+    } else {
+      const hit = fromBagLocal(g.side * (BAG_W / 2 + 6), g.ly);
+      target = { x: hit.x + g.side * 22, y: hit.y };
+      from = g.upper
+        ? { x: target.x + g.side * 140, y: target.y + 200 }
+        : { x: g.side < 0 ? -40 : W + 40, y: target.y + 30 };
+    }
+    // in fast, hold, out slower
+    let k;
+    if (g.t < g.travel) k = Math.pow(g.t / g.travel, 0.6);
+    else if (g.t < g.travel + g.hold) k = 1;
+    else k = 1 - (g.t - g.travel - g.hold) / g.back;
+    k = clamp(k, 0, 1);
+    const x = from.x + (target.x - from.x) * k;
+    const y = from.y + (target.y - from.y) * k;
+
+    // speed streaks while flying in
+    if (g.t < g.travel) {
+      ctx.strokeStyle = "rgba(255,255,255,0.25)";
+      ctx.lineWidth = 2;
+      for (let i = -1; i <= 1; i++) {
+        ctx.beginPath();
+        ctx.moveTo(x - (target.x - from.x) * 0.25, y + i * 12 - (target.y - from.y) * 0.25);
+        ctx.lineTo(x, y + i * 12);
+        ctx.stroke();
+      }
+    }
+
+    ctx.save();
+    ctx.translate(x, y);
+    const dir = g.speed ? 1 : -g.side;
+    ctx.scale(dir, 1);
+    if (g.upper) ctx.rotate(-0.9);
+    const s = g.type === "power" ? 1.25 : 1;
+    ctx.scale(s, s);
+    // cuff
+    ctx.fillStyle = "#f1f3f5";
+    ctx.fillRect(-46, -16, 16, 32);
+    // glove
+    const gg = ctx.createRadialGradient(-6, -8, 4, 0, 0, 30);
+    gg.addColorStop(0, "#ffffff70");
+    gg.addColorStop(0.2, g.color);
+    gg.addColorStop(1, shade(g.color));
+    ctx.fillStyle = gg;
+    ctx.beginPath();
+    ctx.ellipse(-8, 0, 26, 22, 0, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(-14, 14, 12, 8, 0.4, 0, TAU);   // thumb
+    ctx.fill();
+    ctx.strokeStyle = "#00000050";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.ellipse(-8, 0, 26, 22, 0, 0, TAU); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function shade(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) * 0.45 | 0},${((n >> 8) & 255) * 0.45 | 0},${(n & 255) * 0.45 | 0})`;
+}
+
+function drawFX() {
+  ctx.save();
+  for (const p of particles) {
+    const k = p.age / p.life;
+    if (p.kind === "line") {
+      ctx.strokeStyle = `rgba(255,255,255,${1 - k})`;
+      ctx.lineWidth = 3 * (1 - k) + 1;
+      const r0 = p.r0 + (p.r1 - p.r0) * k * 0.6, r1 = p.r0 + (p.r1 - p.r0) * Math.min(1, k * 2 + 0.3);
+      ctx.beginPath();
+      ctx.moveTo(p.x + Math.cos(p.a) * r0, p.y + Math.sin(p.a) * r0);
+      ctx.lineTo(p.x + Math.cos(p.a) * r1, p.y + Math.sin(p.a) * r1);
+      ctx.stroke();
+    } else if (p.kind === "dust") {
+      ctx.fillStyle = `rgba(200,180,150,${(1 - k) * 0.35})`;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.6 + k * 1.4), 0, TAU); ctx.fill();
+    } else if (p.kind === "drop") {
+      ctx.strokeStyle = `rgba(190,225,255,${1 - k})`;
+      ctx.lineWidth = p.size;
+      ctx.lineCap = "round";
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.02, p.y - p.vy * 0.02); ctx.stroke();
+    } else if (p.kind === "spark") {
+      ctx.strokeStyle = `hsla(${45 - k * 20},100%,65%,${1 - k})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * 0.03, p.y - p.vy * 0.03); ctx.stroke();
+    }
+  }
+  for (const r of rings) {
+    const k = r.age / r.life;
+    ctx.strokeStyle = `rgba(255,255,255,${(1 - k) * 0.85})`;
+    ctx.lineWidth = r.w * (1 - k) + 1;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r + (r.max - r.r) * (1 - Math.pow(1 - k, 3)), 0, TAU); ctx.stroke();
+  }
+  for (const t of texts) {
+    if (t.age < 0) continue;
+    const life = t.big ? 1.2 : 0.6;
+    const k = t.age / life;
+    const pop = t.age < 0.08 ? 1.4 - t.age * 5 : 1;
+    ctx.save();
+    ctx.globalAlpha = 1 - Math.max(0, k - 0.5) * 2;
+    ctx.translate(t.x, t.y - k * 30);
+    ctx.scale(pop, pop);
+    ctx.font = `900 ${t.size}px system-ui, Arial`;
+    ctx.textAlign = "center";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "#000a";
+    ctx.strokeText(t.text, 0, 0);
+    ctx.fillStyle = t.color;
+    ctx.fillText(t.text, 0, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+function renderUI() {
+  hitTimes = hitTimes.filter(t => now - t < 1);
+  const hps = hitTimes.length;
+  $("hps").textContent = hps.toFixed(1);
+  $("bar").style.width = Math.min(100, hps / 10 * 100) + "%";
+  $("bar").style.background = `hsl(${50 - Math.min(1, hps / 10) * 50}, 95%, 60%)`;
+  $("force").innerHTML = (lastForce == null ? "—" : lastForce.toLocaleString()) + " <small>N</small>";
+  $("best").textContent = bestCombo;
+  $("total").textContent = total;
+  $("comboBadge").textContent = "COMBO " + combo;
+
+  let s, c = "#ff5a4f";
+  if (charging && charge > 0) { s = charge >= 1 ? "FULL POWER — RELEASE!" : "CHARGING…"; c = `hsl(${50 - charge * 50},100%,62%)`; }
+  else if (hps >= 8) { s = "MACHINE GUN!"; c = "#ff922b"; }
+  else if (hps >= 5) { s = "ON FIRE"; c = "#ffa94d"; }
+  else if (combo >= 3) s = `COMBO x${combo}`;
+  else if (mode === "heavy" && Math.abs(bag.va) > 0.3) { s = "SWINGING"; c = "#adb5bd"; }
+  else { s = "READY"; c = "#8ce99a"; }
+  const el = $("status");
+  if (el.textContent !== s) el.textContent = s;
+  el.style.color = c;
+}
+
+// ===================================
+// LOOP
+// ===================================
+
+let prev = performance.now();
+function frame(t) {
+  const dt = Math.min((t - prev) / 1000, 0.033);
+  prev = t;
+  update(dt);
+  render();
+  renderUI();
+  requestAnimationFrame(frame);
+}
+
+resize();
+setMode("heavy");
+requestAnimationFrame(frame);
+</script>
+<!-- back to index -->
+<style>
+.sims-back{position:fixed;top:12px;left:12px;z-index:2147483000;display:inline-flex;align-items:center;gap:6px;
+padding:6px 12px;border-radius:999px;font:500 13px/1 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+color:#e8edf5;text-decoration:none;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14);
+backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;transition:background .15s}
+.sims-back:hover{background:rgba(0,0,0,.7)}
+.sims-back:focus-visible{outline:2px solid #7cc4ff;outline-offset:2px}
+</style>
+<a class="sims-back" href="index.html">&larr; All sims</a>
+</body>
+</html>

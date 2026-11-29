@@ -1,0 +1,1053 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Liquid Splash Simulator</title>
+<style>
+* { box-sizing: border-box; }
+
+:root {
+  --bg: #0b1016;
+  --panel: #161f29;
+  --border: #2c3a48;
+  --text: #e8edf5;
+  --muted: #8999ab;
+  --accent: #4fb4ff;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top, #15202c, var(--bg) 70%);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.container { width: 100%; max-width: 820px; padding: 24px; text-align: center; }
+
+h1 { font-size: 27px; margin: 0 0 6px; letter-spacing: .5px; }
+.subtitle { color: var(--muted); margin-bottom: 20px; font-size: 14px; }
+
+.stage {
+  position: relative;
+  height: 430px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+#view { width: 100%; height: 100%; display: block; }
+
+.badge {
+  position: absolute;
+  top: 12px;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  color: #c9d5e2;
+  background: #0008;
+  pointer-events: none;
+}
+.badge.left { left: 12px; }
+.badge.right { right: 12px; }
+
+.hint {
+  position: absolute;
+  bottom: 10px;
+  left: 0; right: 0;
+  font-size: 12px;
+  color: #ffffff70;
+  pointer-events: none;
+}
+
+.info {
+  margin-top: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 18px;
+  text-align: left;
+  align-items: end;
+}
+
+.unit { color: var(--muted); font-size: 11px; letter-spacing: 2px; }
+.value { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+.bar { margin-top: 10px; background: #2a3746; height: 10px; border-radius: 20px; overflow: hidden; }
+.bar-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #2b7fd8, var(--accent)); transition: background .3s; }
+
+.status { margin-top: 10px; font-size: 13px; font-weight: 600; letter-spacing: 1px; color: var(--accent); }
+
+.controls {
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: #b6c3d2;
+  font-size: 13px;
+}
+
+.keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 12px; line-height: 2.1; text-align: left; }
+
+kbd {
+  background: #33424f;
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid #536477;
+  margin-right: 6px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+.row .label { color: var(--muted); font-size: 11px; letter-spacing: 1.5px; align-self: center; margin-right: 4px; }
+
+button {
+  background: #22334a;
+  border: 1px solid #4b5f74;
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  touch-action: none;
+  user-select: none;
+}
+button:hover { background: #2f4560; }
+button:active, button.pressed { background: #3d5878; }
+button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .info { grid-template-columns: 1fr 1fr; }
+  .info > :first-child { grid-column: 1 / -1; }
+  .keys { grid-template-columns: 1fr 1fr; }
+  .stage { height: 360px; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <h1>Liquid Splash Simulator</h1>
+  <div class="subtitle">Pressure-driven jets, droplet physics and a rippling pool</div>
+
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="badge left" id="sceneBadge">GEYSER</div>
+    <div class="badge right" id="liquidBadge">WATER</div>
+    <div class="hint">Click or tap anywhere to drop a blob of liquid</div>
+  </div>
+
+  <div class="info">
+    <div>
+      <div class="unit">VALVE PRESSURE</div>
+      <div class="value" id="pressure">0%</div>
+      <div class="bar"><div class="bar-fill" id="bar"></div></div>
+      <div class="status" id="status" aria-live="polite">IDLE</div>
+    </div>
+    <div>
+      <div class="unit">JET SPEED</div>
+      <div class="value" id="jet">0.0 <small style="font-size:13px;color:#8999ab">m/s</small></div>
+    </div>
+    <div>
+      <div class="unit">DROPLETS</div>
+      <div class="value" id="count">0</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="keys">
+      <div><kbd>↑</kbd>Open valve</div>
+      <div><kbd>↓</kbd>Shut valve</div>
+      <div><kbd>← →</kbd>Aim</div>
+      <div><kbd>SPACE</kbd>Pause</div>
+      <div><kbd>1 2 3</kbd>Scene</div>
+      <div><kbd>L</kbd>Liquid</div>
+      <div><kbd>ENTER</kbd>Drop blob</div>
+      <div><kbd>R</kbd>Reset</div>
+      <div><kbd>M</kbd>Sound on / off</div>
+    </div>
+
+    <div class="row">
+      <button id="btnOpen">▲ Hold to open</button>
+      <button id="btnShut">▼ Hold to shut</button>
+      <button id="btnLeft">◀ Aim</button>
+      <button id="btnRight">Aim ▶</button>
+      <button id="btnPause">Pause</button>
+      <button id="btnSound">Sound: on</button>
+      <button id="btnReset">Reset</button>
+    </div>
+
+    <div class="row" id="sceneRow">
+      <span class="label">SCENE</span>
+      <button data-scene="geyser">1 · Ground geyser</button>
+      <button data-scene="pipe">2 · Wall pipe</button>
+      <button data-scene="rock">3 · Pour onto rock</button>
+    </div>
+
+    <div class="row" id="liquidRow">
+      <span class="label">LIQUID</span>
+      <button data-liquid="water">Water</button>
+      <button data-liquid="lava">Lava</button>
+      <button data-liquid="slime">Slime</button>
+      <button data-liquid="milk">Milk</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===================================
+// LIQUID SPLASH SIMULATOR
+// ===================================
+
+const $ = id => document.getElementById(id);
+const stage = $("stage");
+const view = $("view");
+const ctx = view.getContext("2d");
+
+// Low-res buffers for the "metaball" liquid look
+const FIELD_SCALE = 0.5;
+const field = document.createElement("canvas");
+const fctx = field.getContext("2d", { willReadFrequently: true });
+const out = document.createElement("canvas");
+const octx = out.getContext("2d");
+let outImage = null;
+
+// Static background, redrawn on resize / scene change
+const bg = document.createElement("canvas");
+const bctx = bg.getContext("2d");
+
+let W = 0, H = 0, DPR = 1;
+
+// ---------- LIQUIDS ----------
+const LIQUIDS = {
+  water: { name: "WATER", base: [35, 135, 245], hi: [190, 232, 255], deep: [8, 45, 130], alpha: 215, spray: "205,236,255", visc: 0.0,  glow: null,      accent: "#4fb4ff",
+           snd: { plopHi: 1100, plopLo: 420, plopLen: 0.09, jetFreq: 2600, jetQ: 0.7, jetType: "bandpass" } },
+  lava:  { name: "LAVA",  base: [255, 85, 12],  hi: [255, 222, 95], deep: [140, 18, 0],  alpha: 250, spray: "255,190,70",  visc: 0.6,  glow: "#ff4d00", accent: "#ff7a2e",
+           snd: { plopHi: 240, plopLo: 70, plopLen: 0.18, jetFreq: 420, jetQ: 0.5, jetType: "lowpass", crackle: true } },
+  slime: { name: "SLIME", base: [95, 215, 60],  hi: [215, 255, 150], deep: [18, 85, 20], alpha: 235, spray: "190,255,140", visc: 0.45, glow: "#4dff3a", accent: "#7be04f",
+           snd: { plopHi: 520, plopLo: 140, plopLen: 0.2, jetFreq: 700, jetQ: 1.2, jetType: "lowpass" } },
+  milk:  { name: "MILK",  base: [236, 236, 230], hi: [255, 255, 255], deep: [170, 176, 188], alpha: 250, spray: "255,255,255", visc: 0.2, glow: null,   accent: "#dfe6ee",
+           snd: { plopHi: 800, plopLo: 300, plopLen: 0.11, jetFreq: 1700, jetQ: 0.7, jetType: "bandpass" } }
+};
+let liquid = LIQUIDS.water;
+let liquidKey = "water";
+
+// ---------- PHYSICS SETTINGS ----------
+const G = 980;                  // gravity, px/s²
+const PX_PER_M = 100;
+const MAX_BLOBS = 900;
+const MAX_SPRAY = 700;
+
+// Valve (same feel as the flywheel's progressive acceleration)
+const tapBoost = 0.12;
+const baseOpen = 0.4;
+const openGrowth = 1.5;
+const valveCoast = 0.9;         // pressure fades after release
+const shutRate = 3.0;
+
+// ---------- STATE ----------
+let scene = "geyser";
+let pressure = 0;
+let aim = 0;                    // degrees
+let running = true;
+let emitAcc = 0;
+const keys = {};
+
+const blobs = [];
+const spray = [];
+
+// Pool surface (height-field waves)
+const COLS = 110;
+let poolRest = 0;
+const waveH = new Float32Array(COLS);
+const waveV = new Float32Array(COLS);
+let waveAcc = 0;
+
+// ---------- HELPERS ----------
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const mix = (a, b, t) => a + (b - a) * t;
+
+function colAt(x) { return clamp(Math.round(x / W * (COLS - 1)), 0, COLS - 1); }
+function surfaceY(x) {
+  const f = clamp(x / W * (COLS - 1), 0, COLS - 1);
+  const i = Math.floor(f), j = Math.min(COLS - 1, i + 1), t = f - i;
+  return poolRest + mix(waveH[i], waveH[j], t);
+}
+
+// Scene geometry
+function rock() { return { x: W * 0.53, y: poolRest - 22, r: Math.min(62, W * 0.08) }; }
+
+function source() {
+  if (scene === "geyser") {
+    return { x: W / 2, y: surfaceY(W / 2) + 4, angle: -90 + aim, speedMin: 200, speedMax: 820 };
+  }
+  if (scene === "pipe") {
+    return { x: 112, y: H * 0.34, angle: 0 + aim, speedMin: 120, speedMax: 760 };
+  }
+  // rock: nozzle above, pouring down
+  const r = rock();
+  return { x: r.x - 18, y: 46, angle: 90 + aim, speedMin: 60, speedMax: 520 };
+}
+
+// ---------- SOUND (Web Audio, generated live) ----------
+let audio = null;
+let soundOn = true;
+const lastSnd = { plop: 0, splat: 0, big: 0 };
+
+function initAudio() {
+  if (audio) { if (audio.ac.state === "suspended") audio.ac.resume(); return; }
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+
+    const master = ac.createGain();
+    master.gain.value = 0.7;
+    const comp = ac.createDynamicsCompressor();
+    master.connect(comp);
+    comp.connect(ac.destination);
+
+    // 2 s of white noise, reused by every sound
+    const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    const loop = (filterType, freq, q) => {
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      const f = ac.createBiquadFilter();
+      f.type = filterType; f.frequency.value = freq; f.Q.value = q;
+      const g = ac.createGain();
+      g.gain.value = 0;
+      const p = ac.createStereoPanner();
+      src.connect(f); f.connect(g); g.connect(p); p.connect(master);
+      src.start(Math.random());
+      return { f, g, p };
+    };
+
+    audio = {
+      ac, master, buf,
+      jet: loop("bandpass", 2000, 0.7),   // rushing stream
+      lap: loop("lowpass", 380, 0.4)      // pool lapping
+    };
+  } catch (err) {
+    audio = null;
+    $("btnSound").textContent = "Sound unavailable";
+  }
+}
+
+const canPlay = () => audio && soundOn && running;
+const panFor = x => clamp(x / W * 2 - 1, -0.9, 0.9);
+
+function noiseBurst(x, dur, type, freq, q, vol, sweepTo) {
+  const { ac, master, buf } = audio;
+  const t = ac.currentTime;
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  const f = ac.createBiquadFilter();
+  f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.005);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const p = ac.createStereoPanner();
+  p.pan.value = panFor(x);
+  src.connect(f); f.connect(g); g.connect(p); p.connect(master);
+  src.start(t, Math.random() * 1.5, dur + 0.05);
+}
+
+function tone(x, type, from, to, dur, vol) {
+  const { ac, master } = audio;
+  const t = ac.currentTime;
+  const o = ac.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.004);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const p = ac.createStereoPanner();
+  p.pan.value = panFor(x);
+  o.connect(g); g.connect(p); p.connect(master);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+// Droplet landing in the pool: a pitched "bloop" plus a tiny splash
+function sndPlop(x, strength) {
+  if (!canPlay()) return;
+  const now = audio.ac.currentTime;
+  if (now - lastSnd.plop < 0.028 && strength < 1.3) return;
+  lastSnd.plop = now;
+  const s = liquid.snd;
+  const v = clamp(strength, 0.1, 2);
+  const hi = s.plopHi * rand(0.8, 1.25);
+  tone(x, "sine", hi, s.plopLo * rand(0.85, 1.15), s.plopLen * rand(0.8, 1.3), 0.05 + v * 0.07);
+  noiseBurst(x, 0.05 + v * 0.03, "bandpass", s.jetFreq * 1.3, 1, 0.03 + v * 0.05);
+}
+
+// Liquid hitting the rock: sharp spatter
+function sndSplat(x, strength) {
+  if (!canPlay()) return;
+  const now = audio.ac.currentTime;
+  if (now - lastSnd.splat < 0.04) return;
+  lastSnd.splat = now;
+  const v = clamp(strength, 0.2, 2);
+  noiseBurst(x, 0.04 + v * 0.04, "highpass", liquid.visc > 0.3 ? 900 : 2200, 0.7, 0.05 + v * 0.07);
+}
+
+// Big blob landing: whoosh + low thump
+function sndBigSplash(x) {
+  if (!canPlay()) return;
+  const now = audio.ac.currentTime;
+  if (now - lastSnd.big < 0.3) return;
+  lastSnd.big = now;
+  noiseBurst(x, 0.5, "lowpass", 4000 * (1 - liquid.visc * 0.7), 0.8, 0.35, 300);
+  tone(x, "sine", 140, 45, 0.35, 0.35);
+}
+
+// Valve click on each fresh press
+function sndValve() {
+  if (!canPlay()) return;
+  tone(source().x, "square", 1400, 900, 0.03, 0.03);
+}
+
+// Lava bubbling crackle
+function sndCrackle(x) {
+  if (!canPlay()) return;
+  noiseBurst(x + rand(-60, 60), 0.012, "highpass", 3000, 0.5, rand(0.02, 0.07));
+}
+
+function updateAudio() {
+  if (!audio) return;
+  const t = audio.ac.currentTime;
+  const on = soundOn && running;
+  const s = liquid.snd;
+
+  // jet rush follows pressure
+  const jet = audio.jet;
+  jet.f.type = s.jetType;
+  jet.f.frequency.setTargetAtTime(s.jetFreq * (0.55 + pressure * 0.9), t, 0.05);
+  jet.f.Q.setTargetAtTime(s.jetQ, t, 0.1);
+  jet.g.gain.setTargetAtTime(on && pressure > 0.01 ? 0.04 + pressure * 0.22 : 0, t, 0.06);
+  jet.p.pan.setTargetAtTime(panFor(source().x), t, 0.1);
+
+  // lapping follows wave energy
+  let energy = 0;
+  for (let i = 0; i < COLS; i++) energy += Math.abs(waveV[i]);
+  energy /= COLS;
+  audio.lap.g.gain.setTargetAtTime(on ? clamp(energy * 0.5, 0, 0.25) : 0, t, 0.15);
+}
+
+function toggleSound() {
+  initAudio();
+  if (!audio) return;
+  soundOn = !soundOn;
+  $("btnSound").textContent = "Sound: " + (soundOn ? "on" : "off");
+}
+
+// Browsers only allow audio after a user gesture: unlock on the first one
+["keydown", "pointerdown"].forEach(ev =>
+  window.addEventListener(ev, () => initAudio(), { once: false, capture: true })
+);
+
+// ---------- SPRITE FOR METABALLS ----------
+const sprite = document.createElement("canvas");
+sprite.width = sprite.height = 64;
+(function () {
+  const s = sprite.getContext("2d");
+  const g = s.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.5, "rgba(255,255,255,0.5)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  s.fillStyle = g;
+  s.fillRect(0, 0, 64, 64);
+})();
+
+// ---------- RESIZE ----------
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  W = stage.clientWidth;
+  H = stage.clientHeight;
+  view.width = Math.round(W * DPR);
+  view.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  field.width = out.width = Math.ceil(W * FIELD_SCALE);
+  field.height = out.height = Math.ceil(H * FIELD_SCALE);
+  outImage = octx.createImageData(out.width, out.height);
+
+  bg.width = view.width;
+  bg.height = view.height;
+
+  poolRest = H - 72;
+  drawBackground();
+}
+window.addEventListener("resize", resize);
+
+// ---------- BACKGROUND ----------
+function drawBackground() {
+  const b = bctx;
+  b.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const sky = b.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#1b2a3a");
+  sky.addColorStop(0.7, "#0e161f");
+  sky.addColorStop(1, "#080c11");
+  b.fillStyle = sky;
+  b.fillRect(0, 0, W, H);
+
+  // soft light from above
+  const light = b.createRadialGradient(W * 0.5, -40, 10, W * 0.5, -40, H * 0.9);
+  light.addColorStop(0, "#ffffff14");
+  light.addColorStop(1, "#ffffff00");
+  b.fillStyle = light;
+  b.fillRect(0, 0, W, H);
+
+  // distant hills
+  b.fillStyle = "#121c27";
+  b.beginPath();
+  b.moveTo(0, poolRest - 40);
+  for (let x = 0; x <= W; x += 20) {
+    b.lineTo(x, poolRest - 40 - Math.sin(x * 0.012) * 26 - Math.sin(x * 0.031) * 10);
+  }
+  b.lineTo(W, H); b.lineTo(0, H); b.closePath(); b.fill();
+
+  // pool bed
+  const bed = b.createLinearGradient(0, poolRest, 0, H);
+  bed.addColorStop(0, "#1a2430");
+  bed.addColorStop(1, "#0a0f14");
+  b.fillStyle = bed;
+  b.fillRect(0, poolRest - 4, W, H);
+
+  // geyser vent mound
+  if (scene === "geyser") {
+    const cx = W / 2, top = poolRest + 6;
+    const m = b.createLinearGradient(0, top, 0, H);
+    m.addColorStop(0, "#4a3f36");
+    m.addColorStop(1, "#1b1612");
+    b.fillStyle = m;
+    b.beginPath();
+    b.moveTo(cx - 120, H);
+    b.quadraticCurveTo(cx - 40, top + 10, cx - 14, top);
+    b.lineTo(cx + 14, top);
+    b.quadraticCurveTo(cx + 40, top + 10, cx + 120, H);
+    b.closePath();
+    b.fill();
+    b.fillStyle = "#0b0807";
+    b.fillRect(cx - 12, top - 2, 24, 6);
+  }
+
+  // rock
+  if (scene === "rock") {
+    const r = rock();
+    const g = b.createRadialGradient(r.x - r.r * 0.4, r.y - r.r * 0.5, r.r * 0.1, r.x, r.y, r.r);
+    g.addColorStop(0, "#8d8a85");
+    g.addColorStop(0.6, "#55524e");
+    g.addColorStop(1, "#2a2826");
+    b.fillStyle = g;
+    b.beginPath();
+    b.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+    b.fill();
+    // cracks
+    b.strokeStyle = "#00000055";
+    b.lineWidth = 2;
+    b.beginPath();
+    b.moveTo(r.x - r.r * 0.3, r.y - r.r * 0.7);
+    b.lineTo(r.x - r.r * 0.1, r.y - r.r * 0.2);
+    b.lineTo(r.x + r.r * 0.25, r.y - r.r * 0.05);
+    b.stroke();
+  }
+}
+
+// ---------- FOREGROUND OBJECTS ----------
+function drawForeground() {
+  if (scene === "pipe") {
+    const s = source();
+    const y = s.y;
+    // wall
+    ctx.fillStyle = "#1c2733";
+    ctx.fillRect(0, 0, 34, poolRest);
+    ctx.fillStyle = "#26333f";
+    for (let yy = 0; yy < poolRest; yy += 26) ctx.fillRect(0, yy, 34, 2);
+
+    // pipe body (rotates with aim)
+    ctx.save();
+    ctx.translate(34, y);
+    ctx.rotate(aim * Math.PI / 180);
+    const g = ctx.createLinearGradient(0, -16, 0, 16);
+    g.addColorStop(0, "#dfe6ee");
+    g.addColorStop(0.45, "#7f93a7");
+    g.addColorStop(1, "#2a3a4b");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, -13, 78, 26);
+    ctx.fillRect(64, -17, 14, 34);            // flange
+    ctx.fillStyle = "#0b1118";
+    ctx.fillRect(76, -9, 3, 18);              // mouth
+    ctx.restore();
+  }
+
+  if (scene === "rock") {
+    const s = source();
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(aim * Math.PI / 180);
+    const g = ctx.createLinearGradient(-14, 0, 14, 0);
+    g.addColorStop(0, "#dfe6ee");
+    g.addColorStop(0.45, "#7f93a7");
+    g.addColorStop(1, "#2a3a4b");
+    ctx.fillStyle = g;
+    ctx.fillRect(-11, -80, 22, 80);
+    ctx.fillRect(-15, -12, 30, 12);
+    ctx.fillStyle = "#0b1118";
+    ctx.fillRect(-7, -2, 14, 3);
+    ctx.restore();
+  }
+
+  // aim guide when idle
+  if (pressure < 0.02) {
+    const s = source();
+    const a = s.angle * Math.PI / 180;
+    ctx.strokeStyle = "#ffffff40";
+    ctx.setLineDash([4, 6]);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(s.x + Math.cos(a) * 60, s.y + Math.sin(a) * 60);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+// ---------- SPAWNING ----------
+function spawnBlob(x, y, vx, vy, r, big) {
+  if (blobs.length >= MAX_BLOBS) blobs.shift();
+  blobs.push({ x, y, vx, vy, r: r || rand(4.5, 8), big: !!big });
+}
+
+function spawnSpray(x, y, vx, vy) {
+  if (spray.length >= MAX_SPRAY) spray.shift();
+  spray.push({ x, y, vx, vy, life: rand(0.35, 0.9), age: 0, w: rand(1, 2.4) });
+}
+
+function jetSpeed() {
+  const s = source();
+  return (s.speedMin + (s.speedMax - s.speedMin) * pressure) * (1 - liquid.visc * 0.25);
+}
+
+function emitJet() {
+  const s = source();
+  const spread = 2.5 + pressure * 3;
+  const a = (s.angle + rand(-spread, spread)) * Math.PI / 180;
+  const sp = jetSpeed() * rand(0.93, 1.07);
+  spawnBlob(s.x + rand(-3, 3), s.y + rand(-2, 2), Math.cos(a) * sp, Math.sin(a) * sp);
+
+  // fine mist at high pressure
+  if (pressure > 0.55 && Math.random() < (pressure - 0.5) * (1 - liquid.visc)) {
+    const b = a + rand(-0.25, 0.25);
+    const sp2 = sp * rand(0.6, 1.1);
+    spawnSpray(s.x, s.y, Math.cos(b) * sp2, Math.sin(b) * sp2);
+  }
+}
+
+function dropBlob(x, y) {
+  for (let i = 0; i < 34; i++) {
+    const a = Math.random() * Math.PI * 2, d = Math.random() * 20;
+    spawnBlob(x + Math.cos(a) * d, y + Math.sin(a) * d, rand(-30, 30), rand(20, 70), rand(5, 9), true);
+  }
+}
+
+// Splash where something hits the pool
+function splash(x, vy, r, big) {
+  if (big) sndBigSplash(x);
+  else sndPlop(x, vy / 600);
+
+  const i = colAt(x);
+  const push = vy / 60 * 0.09 * (r / 6);
+  waveV[i] += push;
+  if (i > 0) waveV[i - 1] += push * 0.5;
+  if (i < COLS - 1) waveV[i + 1] += push * 0.5;
+
+  const strength = vy / 600;
+  if (strength < 0.35) return;
+  const y = surfaceY(x) - 2;
+
+  // crown of spray
+  const n = Math.floor(strength * 5 * (1 - liquid.visc * 0.7));
+  for (let k = 0; k < n; k++) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    spawnSpray(x, y, side * rand(40, 180) * strength, -rand(150, 380) * strength);
+  }
+  // a couple of heavier droplets thrown up
+  if (Math.random() < strength * 0.35) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    spawnBlob(x, y - 4, side * rand(30, 110), -rand(180, 320) * Math.min(strength, 1.6), rand(3, 5));
+  }
+}
+
+// ---------- INPUT ----------
+function pressOpen() {
+  if (!keys.open && running) {
+    pressure = clamp(pressure + tapBoost, 0, 1);
+    sndValve();
+  }
+  keys.open = true;
+}
+function nudgeAim(d) {
+  const lim = scene === "rock" ? 25 : 40;
+  aim = clamp(aim + d, -lim, lim);
+}
+function setScene(s) {
+  scene = s;
+  aim = 0;
+  blobs.length = 0;
+  spray.length = 0;
+  waveH.fill(0); waveV.fill(0);
+  $("sceneBadge").textContent = { geyser: "GEYSER", pipe: "WALL PIPE", rock: "POUR ONTO ROCK" }[s];
+  document.querySelectorAll("#sceneRow button").forEach(b => b.classList.toggle("active", b.dataset.scene === s));
+  drawBackground();
+}
+function setLiquid(k) {
+  liquidKey = k;
+  liquid = LIQUIDS[k];
+  $("liquidBadge").textContent = liquid.name;
+  document.documentElement.style.setProperty("--accent", liquid.accent);
+  document.querySelectorAll("#liquidRow button").forEach(b => b.classList.toggle("active", b.dataset.liquid === k));
+}
+function cycleLiquid() {
+  const ks = Object.keys(LIQUIDS);
+  setLiquid(ks[(ks.indexOf(liquidKey) + 1) % ks.length]);
+}
+function togglePause() {
+  running = !running;
+  $("btnPause").textContent = running ? "Pause" : "Resume";
+}
+function reset() {
+  pressure = 0; aim = 0; emitAcc = 0;
+  blobs.length = 0; spray.length = 0;
+  waveH.fill(0); waveV.fill(0);
+  keys.open = keys.shut = false;
+  running = true;
+  $("btnPause").textContent = "Pause";
+}
+
+window.addEventListener("keydown", e => {
+  const k = e.key;
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(k)) e.preventDefault();
+
+  if (k === "ArrowUp") pressOpen();
+  else if (k === "ArrowDown") keys.shut = true;
+  else if (k === "ArrowLeft") nudgeAim(-3);
+  else if (k === "ArrowRight") nudgeAim(3);
+  else if (e.repeat) return;
+  else if (k === " ") togglePause();
+  else if (k === "1") setScene("geyser");
+  else if (k === "2") setScene("pipe");
+  else if (k === "3") setScene("rock");
+  else if (k === "l" || k === "L") cycleLiquid();
+  else if (k === "Enter") dropBlob(rand(W * 0.2, W * 0.8), rand(30, 90));
+  else if (k === "r" || k === "R") reset();
+  else if (k === "m" || k === "M") toggleSound();
+});
+
+window.addEventListener("keyup", e => {
+  if (e.key === "ArrowUp") keys.open = false;
+  if (e.key === "ArrowDown") keys.shut = false;
+});
+window.addEventListener("blur", () => { keys.open = keys.shut = false; });
+
+stage.addEventListener("pointerdown", e => {
+  const r = stage.getBoundingClientRect();
+  dropBlob(e.clientX - r.left, e.clientY - r.top);
+});
+
+function holdButton(btn, onPress, key) {
+  const release = () => { keys[key] = false; btn.classList.remove("pressed"); };
+  btn.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    btn.setPointerCapture(e.pointerId);
+    btn.classList.add("pressed");
+    onPress();
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => btn.addEventListener(ev, release));
+}
+holdButton($("btnOpen"), pressOpen, "open");
+holdButton($("btnShut"), () => { keys.shut = true; }, "shut");
+$("btnLeft").addEventListener("click", () => nudgeAim(-5));
+$("btnRight").addEventListener("click", () => nudgeAim(5));
+$("btnPause").addEventListener("click", togglePause);
+$("btnReset").addEventListener("click", reset);
+$("btnSound").addEventListener("click", toggleSound);
+document.querySelectorAll("#sceneRow button").forEach(b => b.addEventListener("click", () => setScene(b.dataset.scene)));
+document.querySelectorAll("#liquidRow button").forEach(b => b.addEventListener("click", () => setLiquid(b.dataset.liquid)));
+
+// ---------- SIMULATION ----------
+function stepWaves() {
+  const K = 0.025;
+  const D = 0.02 + liquid.visc * 0.06;
+  const SP = 0.24;
+
+  for (let i = 0; i < COLS; i++) {
+    waveV[i] += -K * waveH[i] - D * waveV[i];
+    waveH[i] = clamp(waveH[i] + waveV[i], -45, 45);
+  }
+  for (let pass = 0; pass < 3; pass++) {
+    for (let i = 0; i < COLS; i++) {
+      if (i > 0) {
+        const d = SP * (waveH[i] - waveH[i - 1]);
+        waveV[i - 1] += d;
+      }
+      if (i < COLS - 1) {
+        const d = SP * (waveH[i] - waveH[i + 1]);
+        waveV[i + 1] += d;
+      }
+    }
+  }
+}
+
+function step(dt) {
+  // VALVE
+  if (keys.open) pressure += (baseOpen + pressure * openGrowth) * dt;
+  else if (keys.shut) pressure -= shutRate * dt;
+  else pressure -= valveCoast * dt * (0.4 + pressure);
+  pressure = clamp(pressure, 0, 1);
+
+  // EMIT
+  if (pressure > 0.01) {
+    emitAcc += (40 + pressure * 260) * dt;
+    while (emitAcc >= 1) { emitJet(); emitAcc--; }
+    if (liquid.snd.crackle && Math.random() < pressure * 0.5) sndCrackle(source().x);
+  } else emitAcc = 0;
+
+  const drag = 0.05 + liquid.visc * 0.9;
+  const hasRock = scene === "rock";
+  const rk = hasRock ? rock() : null;
+  const bounce = 0.35 - liquid.visc * 0.3;
+
+  // BLOBS
+  for (let i = blobs.length - 1; i >= 0; i--) {
+    const p = blobs[i];
+    p.vy += G * dt;
+    p.vx *= 1 - drag * dt;
+    p.vy *= 1 - drag * dt * 0.5;
+    p.x += p.vx * dt;
+    p.y += p.vy * dt;
+
+    // rock collision
+    if (rk) {
+      const dx = p.x - rk.x, dy = p.y - rk.y;
+      const dist = Math.hypot(dx, dy), min = rk.r + p.r * 0.6;
+      if (dist < min && dist > 0) {
+        const nx = dx / dist, ny = dy / dist;
+        p.x = rk.x + nx * min;
+        p.y = rk.y + ny * min;
+        const vn = p.vx * nx + p.vy * ny;
+        if (vn < 0) {
+          const impact = -vn;
+          p.vx -= (1 + bounce) * vn * nx;
+          p.vy -= (1 + bounce) * vn * ny;
+          p.vx *= 0.92; p.vy *= 0.92;
+          if (impact > 220) {
+            sndSplat(p.x, impact / 500);
+            const n = Math.floor(impact / 220 * (1 - liquid.visc * 0.7));
+            for (let k = 0; k < n; k++) {
+              const t = rand(-1.1, 1.1);
+              const sx = nx * Math.cos(t) - ny * Math.sin(t);
+              const sy = nx * Math.sin(t) + ny * Math.cos(t);
+              const sp = impact * rand(0.3, 0.7);
+              spawnSpray(p.x, p.y, sx * sp, sy * sp);
+            }
+          }
+        }
+      }
+    }
+
+    // walls
+    if (p.x < p.r) { p.x = p.r; p.vx = Math.abs(p.vx) * 0.4; }
+    if (p.x > W - p.r) { p.x = W - p.r; p.vx = -Math.abs(p.vx) * 0.4; }
+    if (scene === "pipe" && p.x < 34 + p.r && p.y < poolRest) { p.x = 34 + p.r; p.vx = Math.abs(p.vx) * 0.4; }
+
+    // pool
+    if (p.vy > 0 && p.y > surfaceY(p.x) - p.r * 0.2) {
+      splash(p.x, p.vy, p.r, p.big);
+      blobs.splice(i, 1);
+    }
+  }
+
+  // SPRAY
+  for (let i = spray.length - 1; i >= 0; i--) {
+    const s = spray[i];
+    s.age += dt;
+    s.vy += G * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    if (s.age > s.life || s.x < 0 || s.x > W) { spray.splice(i, 1); continue; }
+    if (s.vy > 0 && s.y > surfaceY(s.x)) {
+      waveV[colAt(s.x)] += s.vy / 60 * 0.008;
+      spray.splice(i, 1);
+    }
+  }
+
+  // WAVES (fixed 60 Hz)
+  waveAcc += dt;
+  while (waveAcc >= 1 / 60) { stepWaves(); waveAcc -= 1 / 60; }
+}
+
+// ---------- RENDER ----------
+function renderLiquid() {
+  const fw = field.width, fh = field.height, S = FIELD_SCALE;
+
+  fctx.globalCompositeOperation = "source-over";
+  fctx.clearRect(0, 0, fw, fh);
+
+  // pool body (solid)
+  fctx.fillStyle = "#fff";
+  fctx.beginPath();
+  fctx.moveTo(0, fh);
+  for (let i = 0; i < COLS; i++) {
+    fctx.lineTo(i / (COLS - 1) * W * S, (poolRest + waveH[i]) * S);
+  }
+  fctx.lineTo(fw, fh);
+  fctx.closePath();
+  fctx.fill();
+
+  // blobs (soft, additive)
+  fctx.globalCompositeOperation = "lighter";
+  for (const p of blobs) {
+    const R = p.r * 2.2;
+    fctx.drawImage(sprite, (p.x - R) * S, (p.y - R) * S, 2 * R * S, 2 * R * S);
+  }
+
+  // threshold → coloured liquid with lit edges
+  const src = fctx.getImageData(0, 0, fw, fh).data;
+  const dst = outImage.data;
+  const { base, hi, deep, alpha } = liquid;
+  const TH = 128, EDGE = 70, SOFT = 30;
+
+  for (let y = 0; y < fh; y++) {
+    const t = clamp((y / fh - 0.55) / 0.45, 0, 1);
+    const br = mix(base[0], deep[0], t), bg = mix(base[1], deep[1], t), bb = mix(base[2], deep[2], t);
+    let i = y * fw * 4;
+    for (let x = 0; x < fw; x++, i += 4) {
+      const a = src[i + 3];
+      if (a < TH - SOFT) { dst[i + 3] = 0; continue; }
+      const e = a <= TH ? 0 : a >= TH + EDGE ? 1 : (a - TH) / EDGE;
+      dst[i]     = hi[0] + (br - hi[0]) * e;
+      dst[i + 1] = hi[1] + (bg - hi[1]) * e;
+      dst[i + 2] = hi[2] + (bb - hi[2]) * e;
+      // soft anti-aliased rim just below the threshold
+      dst[i + 3] = a >= TH ? alpha : alpha * (a - (TH - SOFT)) / SOFT;
+    }
+  }
+  octx.putImageData(outImage, 0, 0);
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  if (liquid.glow) {
+    ctx.shadowColor = liquid.glow;
+    ctx.shadowBlur = 22;
+  }
+  ctx.drawImage(out, 0, 0, W, H);
+  ctx.restore();
+
+  // surface sheen
+  ctx.strokeStyle = `rgba(${liquid.spray},0.35)`;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  for (let i = 0; i < COLS; i++) {
+    const x = i / (COLS - 1) * W, y = poolRest + waveH[i] + 3;
+    i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+  }
+  ctx.stroke();
+}
+
+function renderSpray() {
+  ctx.save();
+  if (liquid.glow) ctx.globalCompositeOperation = "lighter";
+  ctx.lineCap = "round";
+  for (const s of spray) {
+    const k = 1 - s.age / s.life;
+    ctx.strokeStyle = `rgba(${liquid.spray},${(k * 0.9).toFixed(3)})`;
+    ctx.lineWidth = s.w;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(s.x - s.vx * 0.018, s.y - s.vy * 0.018);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function renderUI() {
+  $("pressure").textContent = Math.round(pressure * 100) + "%";
+  $("bar").style.width = pressure * 100 + "%";
+  $("bar").style.background = `linear-gradient(90deg, rgb(${liquid.deep}), ${liquid.accent})`;
+  $("jet").firstChild.nodeValue = (pressure > 0.01 ? jetSpeed() / PX_PER_M : 0).toFixed(1) + " ";
+  $("count").textContent = blobs.length + spray.length;
+
+  let s;
+  if (!running) s = "PAUSED";
+  else if (keys.open && pressure > 0.97) s = "FULL PRESSURE";
+  else if (keys.open) s = "OPENING VALVE";
+  else if (keys.shut && pressure > 0) s = "SHUTTING OFF";
+  else if (pressure > 0.02) s = "FLOWING";
+  else if (blobs.length || spray.length) s = "SETTLING";
+  else s = "IDLE";
+  const el = $("status");
+  if (el.textContent !== s) el.textContent = s;
+}
+
+// ---------- LOOP ----------
+let prev = performance.now();
+
+function frame(now) {
+  const dt = Math.min((now - prev) / 1000, 0.033);
+  prev = now;
+
+  if (running) step(dt);
+
+  ctx.drawImage(bg, 0, 0, W, H);
+  renderLiquid();
+  renderSpray();
+  drawForeground();
+  renderUI();
+  updateAudio();
+
+  requestAnimationFrame(frame);
+}
+
+resize();
+setScene("geyser");
+setLiquid("water");
+requestAnimationFrame(frame);
+</script>
+<!-- back to index -->
+<style>
+.sims-back{position:fixed;top:12px;left:12px;z-index:2147483000;display:inline-flex;align-items:center;gap:6px;
+padding:6px 12px;border-radius:999px;font:500 13px/1 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+color:#e8edf5;text-decoration:none;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14);
+backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;transition:background .15s}
+.sims-back:hover{background:rgba(0,0,0,.7)}
+.sims-back:focus-visible{outline:2px solid #7cc4ff;outline-offset:2px}
+</style>
+<a class="sims-back" href="index.html">&larr; All sims</a>
+</body>
+</html>

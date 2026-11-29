@@ -1,0 +1,468 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>Mechanical Flywheel Simulator</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #10151c;
+  color: #e8edf5;
+  font-family: Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.container {
+  width: 100%;
+  max-width: 750px;
+  padding: 25px;
+  text-align: center;
+}
+
+h1 {
+  font-size: 27px;
+  margin-bottom: 8px;
+}
+
+.subtitle {
+  color: #8999ab;
+  margin-bottom: 25px;
+}
+
+.stage {
+  height: 360px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, #293b4c, #131b25 75%);
+  border: 1px solid #354454;
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.gear {
+  width: 240px;
+  height: 240px;
+  filter: drop-shadow(0 10px 18px #0009);
+  will-change: transform;
+}
+
+.info {
+  margin-top: 22px;
+  background: #1b2531;
+  border: 1px solid #344454;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.unit {
+  color: #8999ab;
+  font-size: 12px;
+  letter-spacing: 2px;
+}
+
+.speed {
+  font-size: 38px;
+  font-weight: bold;
+  color: #49dcb1;
+  margin: 8px 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.bar {
+  margin-top: 15px;
+  background: #303d4b;
+  height: 10px;
+  border-radius: 20px;
+  overflow: hidden;
+}
+
+.bar-fill {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #26a8e0, #49dcb1);
+}
+
+.status {
+  margin-top: 15px;
+  color: #49dcb1;
+  font-size: 13px;
+  letter-spacing: 1px;
+}
+
+.controls {
+  margin-top: 24px;
+  padding: 18px;
+  background: #1b2531;
+  border-radius: 12px;
+  color: #b6c3d2;
+  line-height: 2;
+  font-size: 14px;
+}
+
+kbd {
+  background: #344354;
+  color: white;
+  padding: 5px 11px;
+  border-radius: 5px;
+  border: 1px solid #536477;
+  margin: 3px;
+}
+
+button {
+  margin-top: 18px;
+  background: #26394b;
+  border: 1px solid #536477;
+  color: white;
+  padding: 10px 22px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+button:hover {
+  background: #354d62;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <h1>Mechanical Flywheel Simulator</h1>
+
+  <div class="subtitle">
+    Progressive acceleration and mechanical inertia
+  </div>
+
+  <!-- ROTATING OBJECT -->
+
+  <div class="stage">
+
+    <svg class="gear" id="gear"
+         viewBox="0 0 200 200"
+         xmlns="http://www.w3.org/2000/svg">
+
+      <defs>
+        <linearGradient id="metal"
+                        x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#e5edf4"/>
+          <stop offset="50%" stop-color="#728ba1"/>
+          <stop offset="100%" stop-color="#26394c"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Outer flywheel -->
+
+      <circle cx="100" cy="100" r="91"
+              fill="url(#metal)"
+              stroke="#dce8f1"
+              stroke-width="5"/>
+
+      <circle cx="100" cy="100" r="78"
+              fill="#243648"
+              stroke="#9aafc1"
+              stroke-width="4"/>
+
+      <!-- Four mechanical spokes -->
+
+      <g stroke="url(#metal)"
+         stroke-width="17"
+         stroke-linecap="round">
+
+        <line x1="100" y1="28"
+              x2="100" y2="172"/>
+
+        <line x1="28" y1="100"
+              x2="172" y2="100"/>
+
+      </g>
+
+      <!-- Four spoke details -->
+
+      <g fill="#dce8f1"
+         stroke="#425a70"
+         stroke-width="3">
+
+        <circle cx="100" cy="29" r="8"/>
+        <circle cx="171" cy="100" r="8"/>
+        <circle cx="100" cy="171" r="8"/>
+        <circle cx="29" cy="100" r="8"/>
+
+      </g>
+
+      <!-- Central hub -->
+
+      <circle cx="100" cy="100" r="25"
+              fill="#172735"
+              stroke="#c7d6e2"
+              stroke-width="5"/>
+
+      <circle cx="100" cy="100" r="10"
+              fill="#49dcb1"
+              stroke="#d9fff3"
+              stroke-width="3"/>
+
+    </svg>
+
+  </div>
+
+  <!-- SPEED DISPLAY -->
+
+  <div class="info">
+
+    <div class="unit">ROTATIONAL SPEED</div>
+
+    <div class="speed" id="speed">0</div>
+
+    <div class="unit">DEGREES PER SECOND</div>
+
+    <div class="bar">
+      <div class="bar-fill" id="bar"></div>
+    </div>
+
+    <div class="status" id="status">
+      STATIONARY
+    </div>
+
+  </div>
+
+  <!-- KEYBOARD CONTROLS -->
+
+  <div class="controls">
+
+    <div><kbd>↑</kbd> Accelerate</div>
+    <div><kbd>↓</kbd> Brake</div>
+    <div><kbd>←</kbd> Rotate counterclockwise</div>
+    <div><kbd>→</kbd> Rotate clockwise</div>
+    <div><kbd>SPACE</kbd> Pause / Resume</div>
+
+    <button id="reset">Reset flywheel</button>
+
+  </div>
+
+</div>
+
+<script>
+
+// ===================================
+// MECHANICAL SIMULATOR
+// ===================================
+
+const gear = document.getElementById("gear");
+const speedDisplay = document.getElementById("speed");
+const bar = document.getElementById("bar");
+const status = document.getElementById("status");
+const resetButton = document.getElementById("reset");
+
+let angle = 0;
+let speed = 0;
+
+// Maximum rotational speed
+const maxSpeed = 3600;
+
+// Acceleration settings
+const tapBoost = 180;
+const baseAcceleration = 700;
+const accelerationGrowth = 1.4;
+
+// Mechanical resistance
+const friction = 0.12;
+const braking = 1800;
+
+let direction = 1;
+let running = true;
+
+let previousTime = performance.now();
+
+const keys = {};
+
+// ===================================
+// KEYBOARD INPUT
+// ===================================
+
+window.addEventListener("keydown", (e) => {
+
+  const controlledKeys = [
+    "ArrowUp",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    " "
+  ];
+
+  if (controlledKeys.includes(e.key)) {
+    e.preventDefault();
+  }
+
+  // Boost speed on every fresh UP press
+  if (e.key === "ArrowUp" && !keys[e.key]) {
+    speed = Math.min(maxSpeed, speed + tapBoost);
+  }
+
+  // Pause / resume
+  if (e.key === " " && !e.repeat) {
+    running = !running;
+  }
+
+  keys[e.key] = true;
+
+});
+
+window.addEventListener("keyup", (e) => {
+  keys[e.key] = false;
+});
+
+// Stop held keys when window loses focus
+window.addEventListener("blur", () => {
+
+  Object.keys(keys).forEach(key => {
+    keys[key] = false;
+  });
+
+});
+
+// ===================================
+// ANIMATION LOOP
+// ===================================
+
+function animate(now) {
+
+  const dt = Math.min(
+    (now - previousTime) / 1000,
+    0.04
+  );
+
+  previousTime = now;
+
+  if (running) {
+
+    // PROGRESSIVE ACCELERATION
+
+    if (keys["ArrowUp"]) {
+
+      const acceleration =
+        baseAcceleration +
+        speed * accelerationGrowth;
+
+      speed += acceleration * dt;
+
+    }
+
+    // MECHANICAL BRAKING
+
+    else if (keys["ArrowDown"]) {
+
+      speed -= braking * dt;
+
+    }
+
+    // NATURAL FRICTION
+
+    else {
+
+      speed -= speed * friction * dt;
+
+    }
+
+    // SPEED LIMITS
+
+    speed = Math.max(
+      0,
+      Math.min(speed, maxSpeed)
+    );
+
+    // ROTATION DIRECTION
+
+    if (keys["ArrowLeft"]) {
+      direction = -1;
+    }
+
+    if (keys["ArrowRight"]) {
+      direction = 1;
+    }
+
+    // UPDATE ROTATION
+
+    angle += speed * direction * dt;
+
+    gear.style.transform =
+      `rotate(${angle}deg)`;
+
+  }
+
+  // SPEED DISPLAY
+
+  speedDisplay.textContent =
+    (speed * direction).toFixed(0);
+
+  bar.style.width =
+    (speed / maxSpeed * 100) + "%";
+
+  // STATUS DISPLAY
+
+  if (!running) {
+
+    status.textContent = "PAUSED";
+
+  } else if (keys["ArrowUp"]) {
+
+    status.textContent = "HIGH ACCELERATION";
+
+  } else if (keys["ArrowDown"]) {
+
+    status.textContent = "BRAKING";
+
+  } else if (speed > 1) {
+
+    status.textContent =
+      "FLYWHEEL IN MOTION";
+
+  } else {
+
+    status.textContent = "STATIONARY";
+
+  }
+
+  requestAnimationFrame(animate);
+
+}
+
+// ===================================
+// RESET
+// ===================================
+
+resetButton.addEventListener("click", () => {
+
+  speed = 0;
+  angle = 0;
+  direction = 1;
+  running = true;
+
+  Object.keys(keys).forEach(key => {
+    keys[key] = false;
+  });
+
+  gear.style.transform = "rotate(0deg)";
+
+});
+
+// START SIMULATION
+
+requestAnimationFrame(animate);
+
+</script>
+
+</body>
+</html>

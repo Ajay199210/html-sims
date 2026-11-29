@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Thermostat Simulator</title>
+<style>
+* { box-sizing: border-box; }
+
+:root {
+  --bg: #12100f;
+  --panel: #1c1817;
+  --border: #3a2f2c;
+  --text: #f3ebe8;
+  --muted: #9a8a85;
+  --red: #ff3b3b;
+  --cool: #4aa8ff;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.container {
+  width: 100%;
+  max-width: 780px;
+  padding: 24px;
+  text-align: center;
+}
+
+h1 { font-size: 26px; margin: 0 0 6px; letter-spacing: .5px; }
+.subtitle { color: var(--muted); margin-bottom: 22px; font-size: 14px; }
+
+/* ---------- STAGE ---------- */
+.stage {
+  position: relative;
+  height: 380px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle, #2c2220, #151110 75%);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+}
+
+.glow {
+  position: absolute;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+}
+.glow.heat { background: radial-gradient(circle, #ff2a2acc 0%, #ff2a2a33 40%, transparent 70%); }
+.glow.cool { background: radial-gradient(circle, #3a9bffaa 0%, #3a9bff22 40%, transparent 70%); }
+
+.stage { gap: 44px; }
+
+.dial { width: 120px; height: 340px; position: relative; z-index: 1; filter: drop-shadow(0 12px 22px #000a); }
+
+.dial-readout {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 180px;
+  pointer-events: none;
+}
+.dial-temp {
+  font-size: 64px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  transition: text-shadow .2s;
+}
+.dial-temp sup { font-size: 24px; font-weight: 500; margin-left: 2px; }
+.dial-label { color: var(--muted); font-size: 11px; letter-spacing: 2px; margin-top: 8px; }
+.dial-target { font-size: 14px; color: #d8c9c4; margin-top: 6px; font-variant-numeric: tabular-nums; }
+
+.mode-badge {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  background: #0006;
+}
+.mode-badge.on { color: #fff; border-color: var(--red); background: #ff3b3b22; }
+
+/* ---------- INFO ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 18px;
+}
+.info {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  text-align: left;
+}
+.unit { color: var(--muted); font-size: 11px; letter-spacing: 2px; }
+
+.meter-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.meter-row span:first-child { width: 52px; }
+.meter-row span:last-child { width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
+.bar { flex: 1; background: #332a28; height: 8px; border-radius: 20px; overflow: hidden; }
+.bar-fill { width: 0%; height: 100%; }
+.bar-fill.heat { background: linear-gradient(90deg, #ff8a3b, var(--red)); }
+.bar-fill.cool { background: linear-gradient(90deg, #8fd0ff, var(--cool)); }
+
+.status {
+  margin-top: 14px;
+  font-size: 13px;
+  letter-spacing: 1px;
+  font-weight: 600;
+}
+
+.stats { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.stats b { color: var(--text); font-variant-numeric: tabular-nums; font-weight: 600; }
+
+canvas { width: 100%; height: 110px; display: block; margin-top: 8px; }
+
+/* ---------- CONTROLS ---------- */
+.controls {
+  margin-top: 18px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: #c9bab5;
+  font-size: 13px;
+}
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 12px; line-height: 2.1; text-align: left; }
+kbd {
+  background: #3a2f2c;
+  color: #fff;
+  padding: 3px 9px;
+  border-radius: 5px;
+  border: 1px solid #5c4a45;
+  margin-right: 6px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 14px; }
+button {
+  background: #2c2321;
+  border: 1px solid #5c4a45;
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  touch-action: none;
+  user-select: none;
+}
+button:hover { background: #3d302d; }
+button:active, button.pressed { background: #4d3a36; }
+button.heat-btn { border-color: #a83a3a; }
+button.cool-btn { border-color: #3a6fa8; }
+button:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+
+@media (max-width: 600px) {
+  .grid { grid-template-columns: 1fr; }
+  .keys { grid-template-columns: 1fr 1fr; }
+  .stage { height: 330px; gap: 24px; }
+  .dial { width: 100px; height: 290px; }
+  .dial-readout { min-width: 140px; }
+  .dial-temp { font-size: 46px; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <h1>Thermostat Simulator</h1>
+  <div class="subtitle">Progressive heating, thermal inertia and heat loss to the room</div>
+
+  <!-- DIAL -->
+  <div class="stage">
+    <div class="glow heat" id="heatGlow"></div>
+    <div class="glow cool" id="coolGlow"></div>
+
+    <div class="mode-badge" id="modeBadge">MANUAL</div>
+
+    <svg class="dial" id="dial" viewBox="0 0 120 340" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <linearGradient id="bezel" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#5a4a46"/>
+          <stop offset="45%" stop-color="#2a2120"/>
+          <stop offset="100%" stop-color="#120e0d"/>
+        </linearGradient>
+        <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#ffffff22"/>
+          <stop offset="35%" stop-color="#ffffff08"/>
+          <stop offset="100%" stop-color="#00000000"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Long rectangular body -->
+      <rect x="6" y="4" width="108" height="332" rx="16" fill="url(#bezel)" stroke="#6d5a55" stroke-width="2"/>
+      <rect x="14" y="12" width="92" height="316" rx="10" fill="#120e0d"/>
+
+      <!-- Scale ticks + labels (generated) -->
+      <g id="ticks"></g>
+
+      <!-- Tube -->
+      <rect x="54" y="26" width="20" height="288" rx="10" fill="#241c1b" stroke="#3a2f2c" stroke-width="2"/>
+
+      <!-- Red fill -->
+      <rect id="fill" x="57" y="310" width="14" height="0" rx="7" fill="#ff3b3b"/>
+
+      <!-- Glass highlight -->
+      <rect x="54" y="26" width="20" height="288" rx="10" fill="url(#glass)"/>
+
+      <!-- Setpoint marker (arrow pointing at the tube) -->
+      <g id="setMarker">
+        <path d="M 78 0 L 92 -7 L 92 7 Z" fill="#fff" stroke="#120e0d" stroke-width="1.5"/>
+      </g>
+    </svg>
+
+    <div class="dial-readout">
+      <div class="dial-temp" id="temp">18.0<sup id="tempUnit">°C</sup></div>
+      <div class="dial-label">CURRENT</div>
+      <div class="dial-target" id="target">Target 21.0°C</div>
+    </div>
+  </div>
+
+  <!-- INFO -->
+  <div class="grid">
+    <div class="info">
+      <div class="unit">OUTPUT</div>
+      <div class="meter-row"><span>Heat</span><div class="bar"><div class="bar-fill heat" id="heatBar"></div></div><span id="heatPct">0%</span></div>
+      <div class="meter-row"><span>Cool</span><div class="bar"><div class="bar-fill cool" id="coolBar"></div></div><span id="coolPct">0%</span></div>
+      <div class="status" id="status" aria-live="polite">AT AMBIENT</div>
+      <div class="stats">
+        <span>Rate <b id="rate">0.00</b>/s</span>
+        <span>Room <b id="ambient">18.0°C</b></span>
+      </div>
+    </div>
+
+    <div class="info">
+      <div class="unit">LAST 30 SECONDS</div>
+      <canvas id="graph"></canvas>
+    </div>
+  </div>
+
+  <!-- CONTROLS -->
+  <div class="controls">
+    <div class="keys">
+      <div><kbd>↑</kbd>Heat (hold)</div>
+      <div><kbd>↓</kbd>Cool (hold)</div>
+      <div><kbd>← →</kbd>Target −/+</div>
+      <div><kbd>A</kbd>Auto hold</div>
+      <div><kbd>U</kbd>°C / °F</div>
+      <div><kbd>SPACE</kbd>Pause</div>
+    </div>
+
+    <div class="buttons">
+      <button class="heat-btn" id="btnHeat">▲ Hold to heat</button>
+      <button class="cool-btn" id="btnCool">▼ Hold to cool</button>
+      <button id="btnDown">− Target</button>
+      <button id="btnUp">+ Target</button>
+      <button id="btnAuto">Auto hold</button>
+      <button id="btnUnit">°C / °F</button>
+      <button id="btnPause">Pause</button>
+      <button id="reset">Reset</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===================================
+// THERMOSTAT SIMULATOR
+// ===================================
+
+const $ = id => document.getElementById(id);
+
+const tempEl = $("temp");
+const targetEl = $("target");
+const fillBar = $("fill");
+const setMarker = $("setMarker");
+
+// Tube geometry (SVG units)
+const TUBE_BOTTOM = 310;
+const TUBE_SPAN = 280;
+const heatGlow = $("heatGlow");
+const coolGlow = $("coolGlow");
+const statusEl = $("status");
+const modeBadge = $("modeBadge");
+const canvas = $("graph");
+const ctx = canvas.getContext("2d");
+
+// Range of the dial (°C)
+const MIN_T = 5;
+const MAX_T = 35;
+const AMBIENT = 18;
+
+// Heater / cooler behaviour (power is 0..1) — tuned for fast response
+const tapBoost = 0.35;          // instant power on each fresh press
+const tapKick = 0.5;            // instant °C jump on each fresh press
+const baseRamp = 1.2;           // power ramp per second while held
+const rampGrowth = 2.5;         // ramp grows with current power (progressive)
+const residualDecay = 1.2;      // power fades after release (short coast)
+const heatRate = 6;             // °C/s at full heater power
+const coolRate = 5.5;           // °C/s at full cooler power
+const setStep = 1;              // °C per target nudge
+
+// Heat loss toward room temperature (like friction)
+const lossCoeff = 0.08;
+
+// Auto hold controller
+const autoGain = 1;
+const autoSlew = 3;
+
+let temp = AMBIENT;
+let setpoint = 21;
+let heatPower = 0;
+let coolPower = 0;
+let rate = 0;
+let auto = false;
+let running = true;
+let useF = false;
+
+const keys = {};
+const history = [];
+const HISTORY_LEN = 300;        // 30 s at 10 samples/s
+let sampleTimer = 0;
+let previousTime = performance.now();
+
+// ---------- helpers ----------
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const fmt = c => (useF ? c * 9 / 5 + 32 : c).toFixed(1);
+const unit = () => (useF ? "°F" : "°C");
+const frac = c => clamp((c - MIN_T) / (MAX_T - MIN_T), 0, 1);
+
+// Red that deepens and saturates as it gets hotter
+function heatColor(c) {
+  const f = frac(c);
+  const h = 8 - f * 8;            // 8° → 0° hue
+  const s = 55 + f * 45;          // 55% → 100% saturation
+  const l = 72 - f * 22;          // 72% → 50% lightness
+  return `hsl(${h}, ${s}%, ${l}%)`;
+}
+
+// ---------- ticks ----------
+const tubeY = c => TUBE_BOTTOM - frac(c) * TUBE_SPAN;
+const NS = "http://www.w3.org/2000/svg";
+const tickLabels = [];
+
+(function buildTicks() {
+  const g = $("ticks");
+  for (let c = MIN_T; c <= MAX_T; c++) {
+    const major = c % 5 === 0;
+    const y = tubeY(c);
+    const line = document.createElementNS(NS, "line");
+    line.setAttribute("x1", major ? 38 : 44);
+    line.setAttribute("x2", 50);
+    line.setAttribute("y1", y);
+    line.setAttribute("y2", y);
+    line.setAttribute("stroke", major ? "#8a7570" : "#4a3d3a");
+    line.setAttribute("stroke-width", major ? 2 : 1);
+    g.appendChild(line);
+
+    if (major) {
+      const t = document.createElementNS(NS, "text");
+      t.setAttribute("x", 34);
+      t.setAttribute("y", y + 3);
+      t.setAttribute("text-anchor", "end");
+      t.setAttribute("font-size", "9");
+      t.setAttribute("fill", "#9a8a85");
+      t.setAttribute("font-family", "system-ui, Arial, sans-serif");
+      t.dataset.c = c;
+      g.appendChild(t);
+      tickLabels.push(t);
+    }
+  }
+})();
+
+function updateTickLabels() {
+  tickLabels.forEach(t => {
+    const c = +t.dataset.c;
+    t.textContent = useF ? Math.round(c * 9 / 5 + 32) : c;
+  });
+}
+updateTickLabels();
+
+// ---------- input ----------
+function pressHeat() {
+  if (!keys.heat && running) {
+    heatPower = clamp(heatPower + tapBoost, 0, 1);
+    temp = clamp(temp + tapKick, MIN_T, MAX_T);
+  }
+  keys.heat = true;
+  setAuto(false);
+}
+function pressCool() {
+  if (!keys.cool && running) {
+    coolPower = clamp(coolPower + tapBoost, 0, 1);
+    temp = clamp(temp - tapKick, MIN_T, MAX_T);
+  }
+  keys.cool = true;
+  setAuto(false);
+}
+function nudgeSetpoint(d) {
+  setpoint = clamp(Math.round(setpoint + d), MIN_T, MAX_T);
+}
+function setAuto(on) {
+  auto = on;
+  modeBadge.textContent = auto ? "AUTO HOLD" : "MANUAL";
+  modeBadge.classList.toggle("on", auto);
+}
+function togglePause() { running = !running; $("btnPause").textContent = running ? "Pause" : "Resume"; }
+function toggleUnit() { useF = !useF; updateTickLabels(); }
+
+window.addEventListener("keydown", e => {
+  const k = e.key;
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(k)) e.preventDefault();
+
+  if (k === "ArrowUp") pressHeat();
+  else if (k === "ArrowDown") pressCool();
+  else if (k === "ArrowLeft") nudgeSetpoint(-setStep);
+  else if (k === "ArrowRight") nudgeSetpoint(setStep);
+  else if (e.repeat) return;
+  else if (k === " ") togglePause();
+  else if (k === "a" || k === "A") setAuto(!auto);
+  else if (k === "u" || k === "U") toggleUnit();
+});
+
+window.addEventListener("keyup", e => {
+  if (e.key === "ArrowUp") keys.heat = false;
+  if (e.key === "ArrowDown") keys.cool = false;
+});
+
+window.addEventListener("blur", () => { keys.heat = keys.cool = false; });
+
+// Hold-to-press buttons (mouse + touch)
+function holdButton(btn, onPress, key) {
+  const release = () => { keys[key] = false; btn.classList.remove("pressed"); };
+  btn.addEventListener("pointerdown", e => {
+    e.preventDefault();
+    btn.setPointerCapture(e.pointerId);
+    btn.classList.add("pressed");
+    onPress();
+  });
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => btn.addEventListener(ev, release));
+}
+holdButton($("btnHeat"), pressHeat, "heat");
+holdButton($("btnCool"), pressCool, "cool");
+
+$("btnUp").addEventListener("click", () => nudgeSetpoint(setStep));
+$("btnDown").addEventListener("click", () => nudgeSetpoint(-setStep));
+$("btnAuto").addEventListener("click", () => setAuto(!auto));
+$("btnUnit").addEventListener("click", toggleUnit);
+$("btnPause").addEventListener("click", togglePause);
+
+$("reset").addEventListener("click", () => {
+  temp = AMBIENT;
+  setpoint = 21;
+  heatPower = coolPower = rate = 0;
+  keys.heat = keys.cool = false;
+  history.length = 0;
+  running = true;
+  $("btnPause").textContent = "Pause";
+  setAuto(false);
+});
+
+// ---------- physics ----------
+function step(dt) {
+  if (auto) {
+    // Proportional controller with slew-limited outputs → realistic overshoot
+    const err = setpoint - temp;
+    const wantHeat = clamp(err * autoGain, 0, 1);
+    const wantCool = clamp(-err * autoGain, 0, 1);
+    heatPower += clamp(wantHeat - heatPower, -autoSlew * dt, autoSlew * dt);
+    coolPower += clamp(wantCool - coolPower, -autoSlew * dt, autoSlew * dt);
+  } else {
+    // Progressive ramp while held, residual fade on release
+    if (keys.heat) heatPower += (baseRamp + heatPower * rampGrowth) * dt;
+    else heatPower -= residualDecay * dt;
+
+    if (keys.cool) {
+      coolPower += (baseRamp + coolPower * rampGrowth) * dt;
+      heatPower -= 2 * dt;          // cooling also kills the heater fast
+    } else coolPower -= residualDecay * dt;
+  }
+
+  heatPower = clamp(heatPower, 0, 1);
+  coolPower = clamp(coolPower, 0, 1);
+
+  rate = heatPower * heatRate - coolPower * coolRate - (temp - AMBIENT) * lossCoeff;
+  temp = clamp(temp + rate * dt, MIN_T, MAX_T);
+  if ((temp === MIN_T && rate < 0) || (temp === MAX_T && rate > 0)) rate = 0;
+}
+
+// ---------- graph ----------
+function sizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = canvas.clientWidth * dpr;
+  canvas.height = canvas.clientHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+window.addEventListener("resize", sizeCanvas);
+sizeCanvas();
+
+function drawGraph() {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+  const y = c => h - 4 - frac(c) * (h - 8);
+
+  // ambient line
+  ctx.strokeStyle = "#4a3d3a";
+  ctx.setLineDash([2, 4]);
+  ctx.beginPath(); ctx.moveTo(0, y(AMBIENT)); ctx.lineTo(w, y(AMBIENT)); ctx.stroke();
+
+  // setpoint line
+  ctx.strokeStyle = "#ffffff88";
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath(); ctx.moveTo(0, y(setpoint)); ctx.lineTo(w, y(setpoint)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  if (history.length < 2) return;
+  const dx = w / (HISTORY_LEN - 1);
+  const x0 = w - (history.length - 1) * dx;
+
+  // fill
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "#ff3b3b55");
+  grad.addColorStop(1, "#ff3b3b00");
+  ctx.beginPath();
+  ctx.moveTo(x0, h);
+  history.forEach((c, i) => ctx.lineTo(x0 + i * dx, y(c)));
+  ctx.lineTo(w, h);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // line
+  ctx.beginPath();
+  history.forEach((c, i) => (i ? ctx.lineTo : ctx.moveTo).call(ctx, x0 + i * dx, y(c)));
+  ctx.strokeStyle = heatColor(temp);
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+// ---------- render ----------
+function render() {
+  const color = heatColor(temp);
+  const f = frac(temp);
+
+  tempEl.firstChild.nodeValue = fmt(temp);
+  $("tempUnit").textContent = unit();
+  tempEl.style.color = color;
+  tempEl.style.textShadow = `0 0 ${8 + f * 30}px ${color}`;
+
+  targetEl.textContent = `Target ${fmt(setpoint)}${unit()}`;
+  $("ambient").textContent = fmt(AMBIENT) + unit();
+  $("rate").textContent = ((rate >= 0 ? "+" : "") + (useF ? rate * 9 / 5 : rate).toFixed(2)) + unit();
+
+  const top = tubeY(temp);
+  fillBar.setAttribute("y", top.toFixed(2));
+  fillBar.setAttribute("height", (TUBE_BOTTOM - top + 2).toFixed(2));
+  fillBar.setAttribute("fill", color);
+  fillBar.style.filter = `drop-shadow(0 0 ${3 + heatPower * 9}px ${color})`;
+
+  setMarker.setAttribute("transform", `translate(0 ${tubeY(setpoint).toFixed(2)})`);
+
+  heatGlow.style.opacity = (heatPower * 0.85).toFixed(3);
+  coolGlow.style.opacity = (coolPower * 0.7).toFixed(3);
+
+  $("heatBar").style.width = heatPower * 100 + "%";
+  $("coolBar").style.width = coolPower * 100 + "%";
+  $("heatPct").textContent = Math.round(heatPower * 100) + "%";
+  $("coolPct").textContent = Math.round(coolPower * 100) + "%";
+
+  // status
+  let s, sc = color;
+  if (!running) { s = "PAUSED"; sc = "#9a8a85"; }
+  else if (keys.heat) s = heatPower > 0.8 ? "MAXIMUM HEAT" : "HEATING";
+  else if (keys.cool) { s = "COOLING"; sc = "#4aa8ff"; }
+  else if (auto && Math.abs(setpoint - temp) < 0.3) s = "AUTO · HOLDING TARGET";
+  else if (auto) { s = temp < setpoint ? "AUTO · HEATING" : "AUTO · COOLING"; if (temp > setpoint) sc = "#4aa8ff"; }
+  else if (heatPower > 0.02) s = "RESIDUAL HEAT";
+  else if (Math.abs(temp - AMBIENT) > 0.1) s = "SETTLING TO ROOM TEMP";
+  else { s = "AT AMBIENT"; sc = "#9a8a85"; }
+  if (statusEl.textContent !== s) statusEl.textContent = s;
+  statusEl.style.color = sc;
+
+  drawGraph();
+}
+
+// ---------- loop ----------
+function animate(now) {
+  const dt = Math.min((now - previousTime) / 1000, 0.04);
+  previousTime = now;
+
+  if (running) {
+    step(dt);
+    sampleTimer += dt;
+    if (sampleTimer >= 0.1) {
+      sampleTimer = 0;
+      history.push(temp);
+      if (history.length > HISTORY_LEN) history.shift();
+    }
+  }
+
+  render();
+  requestAnimationFrame(animate);
+}
+
+requestAnimationFrame(animate);
+</script>
+
+<!-- back to index -->
+<style>
+.sims-back{position:fixed;top:12px;left:12px;z-index:2147483000;display:inline-flex;align-items:center;gap:6px;
+padding:6px 12px;border-radius:999px;font:500 13px/1 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+color:#e8edf5;text-decoration:none;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14);
+backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;transition:background .15s}
+.sims-back:hover{background:rgba(0,0,0,.7)}
+.sims-back:focus-visible{outline:2px solid #7cc4ff;outline-offset:2px}
+</style>
+<a class="sims-back" href="index.html">&larr; All sims</a>
+</body>
+</html>

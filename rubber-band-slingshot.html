@@ -1,0 +1,1676 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rubber Band Slingshot</title>
+<style>
+* { box-sizing: border-box; }
+
+:root {
+  --bg: #0d1117;
+  --panel: #161d26;
+  --border: #2c3946;
+  --text: #e8edf5;
+  --muted: #8999ab;
+  --accent: #ff7a59;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top, #18212c, var(--bg) 70%);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.container { width: 100%; max-width: 900px; padding: 24px; text-align: center; }
+
+h1 { font-size: 27px; margin: 0 0 6px; letter-spacing: .5px; }
+.subtitle { color: var(--muted); margin-bottom: 20px; font-size: 14px; }
+
+.stage {
+  position: relative;
+  height: 470px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.stage.dragging { cursor: grabbing; }
+
+#view { width: 100%; height: 100%; display: block; }
+
+.badge {
+  position: absolute;
+  top: 12px;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  border: 1px solid #ffffff22;
+  color: #fff;
+  background: #0007;
+  pointer-events: none;
+}
+.badge.left { left: 12px; }
+.badge.right { right: 12px; }
+
+.hint {
+  position: absolute;
+  top: 44px;
+  left: 0; right: 0;
+  font-size: 12px;
+  color: #ffffffa0;
+  pointer-events: none;
+  text-shadow: 0 1px 2px #0008;
+}
+
+.info {
+  margin-top: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 18px;
+  text-align: left;
+  align-items: end;
+}
+
+.unit { color: var(--muted); font-size: 11px; letter-spacing: 2px; }
+.value { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.value small { font-size: 13px; color: var(--muted); font-weight: 500; }
+
+.bar { margin-top: 10px; background: #26323f; height: 10px; border-radius: 20px; overflow: hidden; }
+.bar-fill { width: 0%; height: 100%; background: #ffd166; }
+
+.status { margin-top: 10px; font-size: 13px; font-weight: 600; letter-spacing: 1px; color: var(--accent); }
+
+.controls {
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: #b6c3d2;
+  font-size: 13px;
+}
+
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 12px; line-height: 2.1; text-align: left; }
+
+kbd {
+  background: #33424f;
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid #536477;
+  margin-right: 6px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+.row .label { color: var(--muted); font-size: 11px; letter-spacing: 1.5px; align-self: center; margin-right: 4px; }
+
+button {
+  background: #22303f;
+  border: 1px solid #4b5f74;
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  user-select: none;
+}
+button:hover { background: #2e4054; }
+button:active { background: #3b5269; }
+button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .info { grid-template-columns: 1fr 1fr; }
+  .info > :first-child { grid-column: 1 / -1; }
+  .keys { grid-template-columns: 1fr 1fr; }
+  .stage { height: 400px; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <h1>Rubber Band Slingshot</h1>
+  <div class="subtitle">Stretch the band, let it snap, and watch what happens on impact</div>
+
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="badge left" id="ammoBadge">PAINT BALL</div>
+    <div class="badge right" id="targetBadge">TARGETS 0 / 0</div>
+    <div class="hint" id="hint">Drag back anywhere to stretch the band, release to shoot</div>
+  </div>
+
+  <div class="info">
+    <div>
+      <div class="unit">BAND TENSION</div>
+      <div class="value" id="tension">0%</div>
+      <div class="bar"><div class="bar-fill" id="bar"></div></div>
+      <div class="status" id="status" aria-live="polite">READY</div>
+    </div>
+    <div>
+      <div class="unit">LAUNCH SPEED</div>
+      <div class="value" id="speed">— <small>m/s</small></div>
+    </div>
+    <div>
+      <div class="unit">SHOTS / HITS</div>
+      <div class="value" id="score">0 / 0</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="keys">
+      <div><kbd>DRAG</kbd>Mouse / touch: pull &amp; release</div>
+      <div><kbd>SPACE</kbd>Hold to stretch, release</div>
+      <div><kbd>↑ ↓</kbd>Aim angle</div>
+      <div><kbd>1–4</kbd>Ammo</div>
+      <div><kbd>T</kbd>Trajectory guide</div>
+      <div><kbd>R</kbd>Reset · <kbd>M</kbd>Sound</div>
+    </div>
+
+    <div class="row" id="ammoRow">
+      <span class="label">AMMO</span>
+      <button data-ammo="paint">1 · Paint ball</button>
+      <button data-ammo="water">2 · Water balloon</button>
+      <button data-ammo="bomb">3 · Bomb</button>
+      <button data-ammo="rock">4 · Rock</button>
+    </div>
+
+    <div class="row">
+      <button id="btnGuide">Guide: on</button>
+      <button id="btnReset">Reset targets</button>
+      <button id="btnSound">Sound: on</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===================================
+// RUBBER BAND SLINGSHOT
+// ===================================
+
+const $ = id => document.getElementById(id);
+const stage = $("stage");
+const view = $("view");
+const ctx = view.getContext("2d");
+
+const bgLayer = document.createElement("canvas");
+const decalLayer = document.createElement("canvas");
+const bgc = bgLayer.getContext("2d");
+const dcc = decalLayer.getContext("2d");
+
+let W = 0, H = 0, DPR = 1;
+let GROUND = 0, WALL = 0;
+
+// ---------- AMMO ----------
+const AMMO = {
+  paint: { name: "PAINT BALL",    mass: 0.8, r: 10 },
+  water: { name: "WATER BALLOON", mass: 1.2, r: 13 },
+  bomb:  { name: "BOMB",          mass: 1.6, r: 13 },
+  rock:  { name: "ROCK",          mass: 1.3, r: 11 }
+};
+let ammoKey = "paint";
+const PAINTS = ["#ff3d6e", "#ffb000", "#38d9a9", "#4dabf7", "#b16cff", "#ff6b2c"];
+
+// ---------- PHYSICS ----------
+const G = 900;                 // gravity px/s²
+const PX_PER_M = 60;
+const MAX_PULL = 150;
+const K = 34;                  // rubber stiffness (per strand)
+const POUCH_MASS = 0.08;
+const BAND_DAMP_LOADED = 0.25;
+const BAND_DAMP_FREE = 0.55;
+const AIR_DRAG = 0.015;
+
+// slingshot geometry (set on resize)
+let S = {};                    // { base, joint, A, B, R, L0 }
+
+// ---------- STATE ----------
+const pouch = { x: 0, y: 0, vx: 0, vy: 0 };
+let loaded = null;             // projectile sitting in the pouch
+let launching = false;         // band driving the projectile forward
+let launchDir = { x: 1, y: 0 };
+let dragging = false;
+let pointerId = null;
+
+let aimAngle = -35;            // degrees (shooting direction)
+let kbPull = 0;
+let kbCharging = false;
+
+let projectiles = [];
+let particles = [];
+let rings = [];
+let fragments = [];
+let platforms = [];
+let targets = [];
+
+let showGuide = true;
+let shots = 0, hitCount = 0;
+let lastSpeed = null;
+let reloadT = 0;
+let timeScale = 1, slowT = 0;
+let shakeT = 0, shakeAmp = 0;
+let flash = 0;
+let impactText = null;
+
+// ---------- HELPERS ----------
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+const len = (x, y) => Math.hypot(x, y);
+
+// ===================================
+// SOUND
+// ===================================
+
+let audio = null;
+let soundOn = true;
+
+function initAudio() {
+  if (audio) { if (audio.ac.state === "suspended") audio.ac.resume(); return; }
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const master = ac.createGain();
+    master.gain.value = 0.8;
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -12;
+    master.connect(comp); comp.connect(ac.destination);
+
+    const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    const noiseLoop = (type, freq, q) => {
+      const src = ac.createBufferSource();
+      src.buffer = buf; src.loop = true;
+      const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+      const g = ac.createGain(); g.gain.value = 0;
+      const p = ac.createStereoPanner();
+      src.connect(f); f.connect(g); g.connect(p); p.connect(master);
+      src.start(0, Math.random());
+      return { f, g, p };
+    };
+
+    // rubber creak: sawtooth through a resonant filter
+    const o = ac.createOscillator(); o.type = "sawtooth"; o.frequency.value = 90;
+    const cf = ac.createBiquadFilter(); cf.type = "bandpass"; cf.frequency.value = 700; cf.Q.value = 6;
+    const cg = ac.createGain(); cg.gain.value = 0;
+    o.connect(cf); cf.connect(cg); cg.connect(master); o.start();
+
+    audio = {
+      ac, master, buf,
+      creak: { o, f: cf, g: cg },
+      whoosh: noiseLoop("bandpass", 600, 1.2),
+      fuse: noiseLoop("highpass", 5000, 0.7)
+    };
+  } catch (e) {
+    audio = null;
+    $("btnSound").textContent = "Sound unavailable";
+  }
+}
+
+const canPlay = () => audio && soundOn;
+const panFor = x => clamp((x / W) * 2 - 1, -0.85, 0.85);
+
+function noise(x, at, dur, type, freq, q, vol, sweepTo) {
+  const { ac, master, buf } = audio;
+  const t = ac.currentTime + at;
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(freq, t);
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const p = ac.createStereoPanner(); p.pan.value = panFor(x);
+  src.connect(f); f.connect(g); g.connect(p); p.connect(master);
+  src.start(t, Math.random() * 1.5, dur + 0.05);
+}
+
+function tone(x, at, type, from, to, dur, vol) {
+  const { ac, master } = audio;
+  const t = ac.currentTime + at;
+  const o = ac.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const p = ac.createStereoPanner(); p.pan.value = panFor(x);
+  o.connect(g); g.connect(p); p.connect(master);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+
+function sndRelease(t) {
+  if (!canPlay()) return;
+  const x = S.R.x;
+  noise(x, 0, 0.035, "bandpass", 1400, 1.5, 0.35 + t * 0.4);          // snap
+  tone(x, 0, "triangle", 320, 110, 0.09, 0.25 + t * 0.2);              // thwack
+  // band twang, a few decaying wobbles
+  const f = 95 + t * 40;
+  tone(x, 0.01, "sine", f * 1.3, f, 0.55, 0.12 + t * 0.12);
+  tone(x, 0.01, "sine", f * 2.6, f * 2, 0.3, 0.04);
+}
+
+function sndReload() {
+  if (!canPlay()) return;
+  tone(S.R.x, 0, "sine", 500, 900, 0.06, 0.06);
+}
+
+function sndPaint(x, v) {
+  if (!canPlay()) return;
+  noise(x, 0, 0.2, "lowpass", 1400, 0.8, 0.4 + v * 0.3, 300);
+  tone(x, 0, "sine", 420, 110, 0.09, 0.3);
+  for (let i = 0; i < 4; i++) noise(x + rand(-60, 60), rand(0.08, 0.35), 0.03, "lowpass", 900, 0.8, 0.08);
+}
+
+function sndWater(x, v) {
+  if (!canPlay()) return;
+  noise(x, 0, 0.02, "highpass", 3000, 0.7, 0.5);                       // pop
+  tone(x, 0, "sine", 1100, 300, 0.04, 0.2);
+  noise(x, 0.01, 0.55, "bandpass", 1800, 0.6, 0.45 + v * 0.2, 500);     // splash
+  for (let i = 0; i < 8; i++) {
+    const f = rand(500, 1200);
+    tone(x + rand(-80, 80), rand(0.15, 0.7), "sine", f, f * 0.4, 0.07, 0.05);
+  }
+}
+
+function sndBomb(x) {
+  if (!canPlay()) return;
+  noise(x, 0, 1.4, "lowpass", 1200, 0.7, 0.95, 70);
+  tone(x, 0, "sine", 80, 28, 0.9, 0.9);
+  noise(x, 0, 0.08, "highpass", 1500, 0.7, 0.6);
+  for (let i = 0; i < 14; i++) noise(x + rand(-150, 150), rand(0.05, 0.9), 0.015, "highpass", 2500, 0.7, rand(0.05, 0.18));
+}
+
+function sndThud(x, v) {
+  if (!canPlay()) return;
+  const k = clamp(v / 900, 0.1, 1);
+  tone(x, 0, "sine", 140, 50, 0.14, 0.15 + k * 0.4);
+  noise(x, 0, 0.1, "lowpass", 500, 0.7, 0.1 + k * 0.3);
+}
+
+function sndGlass(x) {
+  if (!canPlay()) return;
+  noise(x, 0, 0.3, "highpass", 3000, 0.7, 0.4);
+  for (let i = 0; i < 14; i++) {
+    const f = rand(2500, 7500);
+    tone(x + rand(-40, 40), rand(0, 0.5), "sine", f, f, rand(0.05, 0.18), rand(0.02, 0.05));
+  }
+}
+
+function sndWood(x) {
+  if (!canPlay()) return;
+  noise(x, 0, 0.16, "bandpass", 900, 2, 0.5);
+  tone(x, 0, "sine", 190, 70, 0.14, 0.35);
+  noise(x, 0.03, 0.03, "highpass", 2000, 0.7, 0.2);
+}
+
+function updateLoops() {
+  if (!audio) return;
+  const t = audio.ac.currentTime;
+  const on = soundOn;
+
+  // creak while stretching
+  const pull = pullAmount() / MAX_PULL;
+  const stretching = (dragging || kbCharging) && loaded;
+  const c = audio.creak;
+  c.o.frequency.setTargetAtTime(70 + pull * 120, t, 0.05);
+  c.f.frequency.setTargetAtTime(500 + pull * 1300, t, 0.05);
+  c.g.gain.setTargetAtTime(on && stretching && pull > 0.03 ? 0.015 + pull * 0.05 : 0, t, 0.04);
+
+  // whoosh with flight speed
+  let maxV = 0, wx = W / 2, bomb = false;
+  for (const p of projectiles) {
+    if (p.resting) continue;
+    const v = len(p.vx, p.vy);
+    if (v > maxV) { maxV = v; wx = p.x; }
+    if (p.type === "bomb") bomb = true;
+  }
+  if (loaded && loaded.type === "bomb") bomb = true;
+  const w = audio.whoosh;
+  w.f.frequency.setTargetAtTime(300 + maxV * 0.9, t, 0.05);
+  w.g.gain.setTargetAtTime(on ? clamp((maxV - 200) / 1000, 0, 1) * 0.18 : 0, t, 0.05);
+  w.p.pan.setTargetAtTime(panFor(wx), t, 0.05);
+
+  const f = audio.fuse;
+  f.g.gain.setTargetAtTime(on && bomb ? 0.035 : 0, t, 0.05);
+  f.p.pan.setTargetAtTime(panFor(loaded && loaded.type === "bomb" ? pouch.x : wx), t, 0.05);
+}
+
+function toggleSound() {
+  initAudio();
+  if (!audio) return;
+  soundOn = !soundOn;
+  $("btnSound").textContent = "Sound: " + (soundOn ? "on" : "off");
+}
+
+// ===================================
+// LAYOUT
+// ===================================
+
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  W = stage.clientWidth;
+  H = stage.clientHeight;
+  [view, bgLayer, decalLayer].forEach(c => {
+    c.width = Math.round(W * DPR);
+    c.height = Math.round(H * DPR);
+    c.getContext("2d").setTransform(DPR, 0, 0, DPR, 0, 0);
+  });
+
+  GROUND = H - 52;
+  WALL = W - 30;
+
+  const sx = Math.max(175, W * 0.21);
+  const joint = { x: sx, y: GROUND - 85 };
+  const A = { x: sx - 20, y: GROUND - 150 };
+  const B = { x: sx + 22, y: GROUND - 154 };
+  const R = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 + 2 };
+  S = { base: { x: sx, y: GROUND }, joint, A, B, R, L0: len(A.x - R.x, A.y - R.y) * 0.8 };
+
+  pouch.x = R.x; pouch.y = R.y; pouch.vx = pouch.vy = 0;
+
+  setupTargets();
+  drawBackground();
+  dcc.clearRect(0, 0, W, H);
+}
+window.addEventListener("resize", resize);
+
+function setupTargets() {
+  const pw = 112;
+  const p1 = { x: W * 0.56, y: GROUND - 115, w: pw, h: 12 };
+  const p2 = { x: W * 0.74, y: GROUND - 215, w: pw - 8, h: 12 };
+  platforms = [p1, p2];
+
+  targets = [];
+  const bottle = (x, base, color) => targets.push({ type: "bottle", x, y: base - 42, w: 14, h: 42, color, alive: true });
+  const crate = (x, y) => targets.push({ type: "crate", x, y, w: 38, h: 38, alive: true });
+
+  bottle(p1.x + 18, p1.y, "#2f9e44");
+  bottle(p1.x + 49, p1.y, "#8b5a2b");
+  bottle(p1.x + 80, p1.y, "#1c7ed6");
+  bottle(p2.x + 22, p2.y, "#2f9e44");
+  bottle(p2.x + 66, p2.y, "#e8590c");
+
+  const cx = Math.min(W * 0.86, WALL - 90);
+  crate(cx, GROUND - 38);
+  crate(cx + 40, GROUND - 38);
+  crate(cx + 20, GROUND - 76);
+  bottle(cx + 32, GROUND - 76, "#495057");
+
+  fragments = [];
+}
+
+// Every static rectangle a projectile can hit
+function solidRects() {
+  const list = [];
+  for (const p of platforms) {
+    list.push({ x: p.x, y: p.y, w: p.w, h: p.h, kind: "platform" });
+    list.push({ x: p.x + p.w / 2 - 4, y: p.y + p.h, w: 8, h: GROUND - p.y - p.h, kind: "platform" });
+  }
+  return list;
+}
+
+// ===================================
+// BACKGROUND
+// ===================================
+
+function drawBackground() {
+  const g = bgc;
+  const sky = g.createLinearGradient(0, 0, 0, GROUND);
+  sky.addColorStop(0, "#5aa9e6");
+  sky.addColorStop(0.7, "#a9d6f5");
+  sky.addColorStop(1, "#e7f3fb");
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, H);
+
+  // sun
+  const sun = g.createRadialGradient(W * 0.2, 70, 5, W * 0.2, 70, 90);
+  sun.addColorStop(0, "#fffbe0");
+  sun.addColorStop(0.3, "#fff3b0aa");
+  sun.addColorStop(1, "#fff3b000");
+  g.fillStyle = sun;
+  g.fillRect(0, 0, W, H);
+
+  // clouds
+  g.fillStyle = "#ffffffcc";
+  [[0.35, 60, 1], [0.62, 95, 0.8], [0.88, 50, 0.7]].forEach(([fx, y, s]) => {
+    const x = W * fx;
+    [[0, 0, 26], [24, -10, 22], [46, 0, 24], [22, 8, 22]].forEach(([dx, dy, r]) => {
+      g.beginPath(); g.arc(x + dx * s, y + dy * s, r * s, 0, Math.PI * 2); g.fill();
+    });
+  });
+
+  // hills
+  [["#8cc97a", 70, 0.006, 30], ["#6db35d", 40, 0.011, 18]].forEach(([c, h, f, a]) => {
+    g.fillStyle = c;
+    g.beginPath();
+    g.moveTo(0, GROUND);
+    for (let x = 0; x <= W; x += 10) g.lineTo(x, GROUND - h - Math.sin(x * f + h) * a);
+    g.lineTo(W, GROUND); g.closePath(); g.fill();
+  });
+
+  // brick wall on the right
+  g.fillStyle = "#9c4a33";
+  g.fillRect(WALL, 0, W - WALL, GROUND);
+  g.fillStyle = "#7a3826";
+  for (let y = 0; y < GROUND; y += 16) {
+    g.fillRect(WALL, y, W - WALL, 2);
+    const off = (y / 16) % 2 ? 0 : 12;
+    for (let x = WALL + off; x < W; x += 24) g.fillRect(x, y, 2, 16);
+  }
+  g.fillStyle = "#00000030";
+  g.fillRect(WALL, 0, 4, GROUND);
+
+  // ground
+  const gr = g.createLinearGradient(0, GROUND, 0, H);
+  gr.addColorStop(0, "#5c9e3f");
+  gr.addColorStop(0.18, "#4a7f33");
+  gr.addColorStop(0.2, "#7a5a3a");
+  gr.addColorStop(1, "#4d3622");
+  g.fillStyle = gr;
+  g.fillRect(0, GROUND, W, H - GROUND);
+  g.strokeStyle = "#78c257";
+  g.lineWidth = 1.5;
+  for (let x = 0; x < W; x += 5) {
+    g.beginPath();
+    g.moveTo(x, GROUND + 1);
+    g.lineTo(x + rand(-2, 2), GROUND - rand(2, 7));
+    g.stroke();
+  }
+
+  // platforms (wood planks on posts)
+  for (const p of platforms) {
+    g.fillStyle = "#6b4a2b";
+    g.fillRect(p.x + p.w / 2 - 4, p.y + p.h, 8, GROUND - p.y - p.h);
+    const wood = g.createLinearGradient(0, p.y, 0, p.y + p.h);
+    wood.addColorStop(0, "#c08a55");
+    wood.addColorStop(1, "#8a5c33");
+    g.fillStyle = wood;
+    g.fillRect(p.x, p.y, p.w, p.h);
+    g.fillStyle = "#00000030";
+    g.fillRect(p.x, p.y + p.h - 2, p.w, 2);
+  }
+}
+
+// ===================================
+// DECALS (persistent marks)
+// ===================================
+
+function decalSplat(x, y, nx, ny, color, size) {
+  const g = dcc;
+  g.save();
+  g.translate(x, y);
+  g.rotate(Math.atan2(ny, nx));
+  g.scale(0.4, 1);                    // squash against the surface
+  g.fillStyle = color;
+  for (let i = 0; i < 7; i++) {
+    g.beginPath();
+    g.arc(rand(-size * 0.3, size * 0.3), rand(-size * 0.3, size * 0.3), size * rand(0.35, 0.7), 0, Math.PI * 2);
+    g.fill();
+  }
+  for (let i = 0; i < 12; i++) {
+    const a = rand(0, Math.PI * 2), l = size * rand(0.9, 1.9);
+    g.save();
+    g.rotate(a);
+    g.beginPath();
+    g.ellipse(l * 0.55, 0, l * 0.5, rand(1.5, 4), 0, 0, Math.PI * 2);
+    g.fill();
+    g.beginPath();
+    g.arc(l * rand(1.05, 1.35), 0, rand(1.5, 4), 0, Math.PI * 2);
+    g.fill();
+    g.restore();
+  }
+  g.restore();
+
+  // drips on vertical surfaces
+  if (Math.abs(nx) > 0.6) {
+    g.fillStyle = color;
+    for (let i = 0; i < 4; i++) {
+      const dx = x + rand(-size * 0.4, size * 0.4) * 0.4;
+      const dl = rand(10, 55);
+      const w = rand(2.5, 4.5);
+      g.fillRect(dx - w / 2, y, w, dl);
+      g.beginPath(); g.arc(dx, y + dl, w * 0.8, 0, Math.PI * 2); g.fill();
+    }
+  }
+}
+
+function decalDot(x, y, color, r) {
+  dcc.fillStyle = color;
+  dcc.beginPath();
+  dcc.arc(x, y, r, 0, Math.PI * 2);
+  dcc.fill();
+}
+
+function decalScorch(x, y, nx, ny) {
+  const g = dcc;
+  g.save();
+  g.translate(x, y);
+  g.rotate(Math.atan2(ny, nx));
+  g.scale(0.45, 1);
+  const r = 75;
+  const gr = g.createRadialGradient(0, 0, 0, 0, 0, r);
+  gr.addColorStop(0, "rgba(20,15,10,0.75)");
+  gr.addColorStop(0.5, "rgba(30,20,15,0.4)");
+  gr.addColorStop(1, "rgba(30,20,15,0)");
+  g.fillStyle = gr;
+  g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = "rgba(20,15,10,0.35)";
+  for (let i = 0; i < 14; i++) {
+    const a = rand(0, Math.PI * 2);
+    g.lineWidth = rand(1, 3);
+    g.beginPath();
+    g.moveTo(Math.cos(a) * 15, Math.sin(a) * 15);
+    g.lineTo(Math.cos(a) * rand(50, 95), Math.sin(a) * rand(50, 95));
+    g.stroke();
+  }
+  g.restore();
+}
+
+function decalWet(x, y, nx, ny) {
+  const g = dcc;
+  g.save();
+  g.translate(x, y);
+  g.rotate(Math.atan2(ny, nx));
+  g.scale(0.35, 1);
+  g.fillStyle = "rgba(30,70,120,0.16)";
+  for (let i = 0; i < 6; i++) {
+    g.beginPath();
+    g.arc(rand(-20, 20), rand(-30, 30), rand(14, 32), 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
+}
+
+// ===================================
+// SLINGSHOT PHYSICS
+// ===================================
+
+function bandForce(px, py) {
+  let fx = 0, fy = 0;
+  for (const T of [S.A, S.B]) {
+    const dx = T.x - px, dy = T.y - py;
+    const l = len(dx, dy);
+    const ext = l - S.L0;
+    if (ext > 0 && l > 0) {           // rubber only pulls, never pushes
+      fx += K * ext * dx / l;
+      fy += K * ext * dy / l;
+    }
+  }
+  return [fx, fy];
+}
+
+// Integrates the band + (optional) projectile. Returns true when it lets go.
+function stepBand(st, dt, mass, damp, dir) {
+  const [fx, fy] = bandForce(st.x, st.y);
+  st.vx += (fx - damp * st.vx) / mass * dt;
+  st.vy += (fy - damp * st.vy) / mass * dt;
+  st.x += st.vx * dt;
+  st.y += st.vy * dt;
+  if (dir) {
+    const d = (st.x - S.R.x) * dir.x + (st.y - S.R.y) * dir.y;
+    return d >= 0;
+  }
+  return false;
+}
+
+// Predict where a release from (px, py) would send the projectile
+function predictLaunch(px, py) {
+  const m = AMMO[ammoKey].mass + POUCH_MASS;
+  const dx = S.R.x - px, dy = S.R.y - py;
+  const l = len(dx, dy) || 1;
+  const dir = { x: dx / l, y: dy / l };
+  const st = { x: px, y: py, vx: 0, vy: 0 };
+  for (let i = 0; i < 800; i++) {
+    if (stepBand(st, 1 / 600, m, BAND_DAMP_LOADED, dir)) break;
+  }
+  return st;
+}
+
+function pullAmount() {
+  return len(pouch.x - S.R.x, pouch.y - S.R.y);
+}
+
+function setPouchFromPull(px, py) {
+  let dx = px - S.R.x, dy = py - S.R.y;
+  const l = len(dx, dy);
+  if (l > MAX_PULL) { dx *= MAX_PULL / l; dy *= MAX_PULL / l; }
+  pouch.x = S.R.x + dx;
+  pouch.y = Math.min(S.R.y + dy, GROUND - 12);
+  pouch.vx = pouch.vy = 0;
+}
+
+function release() {
+  if (!loaded) return;
+  const pull = pullAmount();
+  if (pull < 12) {                      // too gentle, just let it settle
+    return;
+  }
+  const dx = S.R.x - pouch.x, dy = S.R.y - pouch.y;
+  const l = len(dx, dy) || 1;
+  launchDir = { x: dx / l, y: dy / l };
+  launching = true;
+  shots++;
+  sndRelease(pull / MAX_PULL);
+}
+
+function reload() {
+  const a = AMMO[ammoKey];
+  loaded = {
+    type: ammoKey,
+    r: a.r,
+    color: pick(PAINTS),
+    rot: rand(0, Math.PI * 2),
+    pop: 0,
+    shape: Array.from({ length: 8 }, () => rand(0.8, 1.15))
+  };
+  sndReload();
+}
+
+// ===================================
+// IMPACTS
+// ===================================
+
+function addParticle(p) {
+  if (particles.length > 1400) particles.shift();
+  particles.push(Object.assign({ age: 0, grav: G, drag: 0, rot: 0, vr: 0 }, p));
+}
+
+function shake(t, a) { shakeT = Math.max(shakeT, t); shakeAmp = Math.max(shakeAmp, a); }
+function slowmo(t) { slowT = Math.max(slowT, t); }
+
+function impact(p, x, y, nx, ny, surface) {
+  const v = len(p.vx, p.vy);
+  const k = clamp(v / 1100, 0.2, 1.3);
+  const onSurface = surface !== "target";   // no marks left hanging in mid-air
+
+  if (p.type === "paint") {
+    if (onSurface) decalSplat(x - nx * 2, y - ny * 2, nx, ny, p.color, 14 + k * 14);
+    for (let i = 0; i < 26 + k * 20; i++) {
+      const a = Math.atan2(-ny, -nx) + rand(-1.4, 1.4);
+      const sp = rand(80, 420) * k;
+      addParticle({ kind: "drop", x, y, vx: Math.cos(a) * sp + p.vx * 0.1, vy: Math.sin(a) * sp, life: 1.5, size: rand(1.5, 4), color: p.color });
+    }
+    sndPaint(x, k);
+    shake(0.12, 3 * k);
+    showImpact("SPLAT!", x, y, p.color);
+    return true;
+  }
+
+  if (p.type === "water") {
+    if (onSurface) decalWet(x, y, nx, ny);
+    for (let i = 0; i < 70 + k * 40; i++) {
+      const a = Math.atan2(-ny, -nx) + rand(-1.6, 1.6);
+      const sp = rand(60, 520) * k;
+      addParticle({ kind: "drop", x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - rand(0, 80), life: 1.3, size: rand(1.2, 3), color: "rgba(150,210,255,0.9)", water: true });
+    }
+    for (let i = 0; i < 10; i++) {
+      const a = rand(0, Math.PI * 2), sp = rand(80, 260);
+      addParticle({ kind: "chunk", x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 100, life: 2, size: rand(3, 6), color: p.color, vr: rand(-15, 15) });
+    }
+    rings.push({ x, y, r: 6, max: 70, age: 0, life: 0.35, color: "180,225,255", w: 3 });
+    sndWater(x, k);
+    shake(0.15, 4 * k);
+    showImpact("SPLASH!", x, y, "#7cc8ff");
+    return true;
+  }
+
+  if (p.type === "bomb") {
+    explode(x, y, nx, ny, onSurface);
+    return true;
+  }
+
+  // rock
+  if (v > 140) {
+    for (let i = 0; i < 6 + k * 10; i++) {
+      const a = Math.atan2(-ny, -nx) + rand(-1.2, 1.2);
+      const sp = rand(30, 140) * k;
+      addParticle({ kind: "dust", x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.5, 0.9), size: rand(6, 14), grav: -40, drag: 2.5, color: surface === "wall" ? "170,90,70" : "150,125,95" });
+    }
+    for (let i = 0; i < 5 * k; i++) {
+      addParticle({ kind: "chunk", x, y, vx: rand(-120, 120), vy: -rand(80, 260) * k, life: 1.2, size: rand(1.5, 3), color: "#7d7468", vr: rand(-10, 10) });
+    }
+    sndThud(x, v);
+    shake(0.1, 2 + 4 * k);
+  }
+  return false;   // rock survives and bounces
+}
+
+function explode(x, y, nx, ny, onSurface) {
+  if (onSurface) decalScorch(x, y, nx, ny);
+  flash = 0.6;
+  shake(0.6, 16);
+  slowmo(0.45);
+  rings.push({ x, y, r: 10, max: 190, age: 0, life: 0.45, color: "255,240,210", w: 6 });
+  rings.push({ x, y, r: 5, max: 120, age: 0, life: 0.3, color: "255,190,90", w: 10 });
+
+  for (let i = 0; i < 46; i++) {
+    const a = rand(0, Math.PI * 2), sp = rand(40, 260);
+    addParticle({ kind: "fire", x: x + rand(-8, 8), y: y + rand(-8, 8), vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40, life: rand(0.45, 0.9), size: rand(14, 30), grav: -160, drag: 3 });
+  }
+  for (let i = 0; i < 26; i++) {
+    const a = rand(0, Math.PI * 2), sp = rand(20, 120);
+    addParticle({ kind: "smoke", x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30, life: rand(1.4, 2.4), size: rand(18, 34), grav: -50, drag: 1.4, delay: rand(0.1, 0.35) });
+  }
+  for (let i = 0; i < 50; i++) {
+    const a = rand(0, Math.PI * 2), sp = rand(250, 750);
+    addParticle({ kind: "spark", x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.4, 1), size: rand(1.5, 3), grav: 700 });
+  }
+
+  // blast breaks targets in range
+  for (const t of targets) {
+    if (!t.alive) continue;
+    const cx = t.x + t.w / 2, cy = t.y + t.h / 2;
+    const d = len(cx - x, cy - y);
+    if (d < 130) breakTarget(t, (cx - x) / (d || 1) * 500, (cy - y) / (d || 1) * 500 - 200);
+  }
+  sndBomb(x);
+  showImpact("BOOM!", x, y, "#ffb347");
+}
+
+function breakTarget(t, ivx, ivy) {
+  t.alive = false;
+  hitCount++;
+  const cx = t.x + t.w / 2, cy = t.y + t.h / 2;
+
+  if (t.type === "bottle") {
+    for (let i = 0; i < 14; i++) {
+      const s = rand(3, 8);
+      fragments.push({
+        x: cx + rand(-5, 5), y: cy + rand(-18, 18),
+        vx: ivx * rand(0.2, 0.6) + rand(-120, 120), vy: ivy * rand(0.2, 0.6) - rand(50, 250),
+        rot: rand(0, 6), vr: rand(-14, 14),
+        pts: [[-s, -s * 0.4], [s * rand(0.4, 1), -s * 0.7], [s * 0.3, s]],
+        color: t.color, glass: true, age: 0
+      });
+    }
+    sndGlass(cx);
+  } else {
+    for (let i = 0; i < 6; i++) {
+      const w = rand(18, 34), h = rand(5, 8);
+      fragments.push({
+        x: cx + rand(-14, 14), y: cy + rand(-14, 14),
+        vx: ivx * rand(0.2, 0.5) + rand(-140, 140), vy: ivy * rand(0.2, 0.5) - rand(80, 260),
+        rot: rand(0, 6), vr: rand(-10, 10),
+        pts: [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]],
+        color: "#b07b45", glass: false, age: 0
+      });
+    }
+    for (let i = 0; i < 8; i++) {
+      addParticle({ kind: "dust", x: cx, y: cy, vx: rand(-80, 80), vy: rand(-80, 20), life: 0.7, size: rand(6, 12), grav: -30, drag: 2, color: "160,130,95" });
+    }
+    sndWood(cx);
+  }
+
+  // anything standing on top of a broken crate tumbles
+  for (const o of targets) {
+    if (o.alive && Math.abs(o.y + o.h - t.y) < 2 && o.x + o.w > t.x && o.x < t.x + t.w) {
+      const stillSupported = targets.some(s => s !== t && s.alive && Math.abs(o.y + o.h - s.y) < 2 && o.x + o.w > s.x + 4 && o.x < s.x + s.w - 4);
+      if (!stillSupported) breakTarget(o, ivx * 0.3, -100);
+    }
+  }
+  slowmo(0.25);
+}
+
+let impactLabelTimer = 0;
+function showImpact(text, x, y, color) {
+  impactText = { text, x, y: y - 30, color, age: 0 };
+}
+
+// ===================================
+// INPUT
+// ===================================
+
+function stagePoint(e) {
+  const r = stage.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+stage.addEventListener("pointerdown", e => {
+  initAudio();
+  if (!loaded || launching) return;
+  dragging = true;
+  pointerId = e.pointerId;
+  stage.setPointerCapture(e.pointerId);
+  stage.classList.add("dragging");
+  const p = stagePoint(e);
+  // pull relative to where you grabbed, so you can start anywhere
+  dragStart = { x: p.x, y: p.y };
+});
+
+let dragStart = null;
+
+stage.addEventListener("pointermove", e => {
+  if (!dragging || e.pointerId !== pointerId) return;
+  const p = stagePoint(e);
+  setPouchFromPull(S.R.x + (p.x - dragStart.x), S.R.y + (p.y - dragStart.y));
+  const dx = S.R.x - pouch.x, dy = S.R.y - pouch.y;
+  if (len(dx, dy) > 5) aimAngle = Math.atan2(dy, dx) * 180 / Math.PI;
+});
+
+function endDrag() {
+  if (!dragging) return;
+  dragging = false;
+  stage.classList.remove("dragging");
+  release();
+}
+stage.addEventListener("pointerup", endDrag);
+stage.addEventListener("pointercancel", endDrag);
+
+window.addEventListener("keydown", e => {
+  initAudio();
+  const k = e.key;
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(k)) e.preventDefault();
+
+  if (k === "ArrowUp") { aimAngle = clamp(aimAngle - 2, -85, 40); if (kbCharging) applyKbPull(); }
+  else if (k === "ArrowDown") { aimAngle = clamp(aimAngle + 2, -85, 40); if (kbCharging) applyKbPull(); }
+  else if (e.repeat) return;
+  else if (k === " ") {
+    if (loaded && !launching && !dragging) { kbCharging = true; kbPull = 8; }
+  }
+  else if (k >= "1" && k <= "4") setAmmo(["paint", "water", "bomb", "rock"][+k - 1]);
+  else if (k === "t" || k === "T") toggleGuide();
+  else if (k === "r" || k === "R") resetScene();
+  else if (k === "m" || k === "M") toggleSound();
+});
+
+window.addEventListener("keyup", e => {
+  if (e.key === " " && kbCharging) {
+    kbCharging = false;
+    release();
+  }
+});
+
+window.addEventListener("blur", () => {
+  if (kbCharging) { kbCharging = false; }
+  if (dragging) { dragging = false; stage.classList.remove("dragging"); }
+});
+
+function applyKbPull() {
+  const a = aimAngle * Math.PI / 180;
+  setPouchFromPull(S.R.x - Math.cos(a) * kbPull, S.R.y - Math.sin(a) * kbPull);
+}
+
+function setAmmo(k) {
+  ammoKey = k;
+  $("ammoBadge").textContent = AMMO[k].name;
+  document.querySelectorAll("#ammoRow button").forEach(b => b.classList.toggle("active", b.dataset.ammo === k));
+  if (loaded && !launching && !dragging && !kbCharging) reload();
+}
+
+function toggleGuide() {
+  showGuide = !showGuide;
+  $("btnGuide").textContent = "Guide: " + (showGuide ? "on" : "off");
+}
+
+function resetScene() {
+  projectiles = [];
+  particles = [];
+  rings = [];
+  shots = hitCount = 0;
+  lastSpeed = null;
+  dcc.clearRect(0, 0, W, H);
+  setupTargets();
+  drawBackground();
+  if (!loaded && !launching) reload();
+}
+
+document.querySelectorAll("#ammoRow button").forEach(b => b.addEventListener("click", () => setAmmo(b.dataset.ammo)));
+$("btnGuide").addEventListener("click", toggleGuide);
+$("btnReset").addEventListener("click", resetScene);
+$("btnSound").addEventListener("click", toggleSound);
+
+// ===================================
+// UPDATE
+// ===================================
+
+function update(dt) {
+  // keyboard stretching: progressive, like the flywheel
+  if (kbCharging && loaded) {
+    kbPull = Math.min(MAX_PULL, kbPull + (60 + kbPull * 2.4) * dt);
+    applyKbPull();
+  }
+
+  // band / pouch
+  const SUB = 8, h = dt / SUB;
+  if (!dragging && !kbCharging) {
+    for (let i = 0; i < SUB; i++) {
+      if (launching && loaded) {
+        const m = AMMO[loaded.type].mass + POUCH_MASS;
+        if (stepBand(pouch, h, m, BAND_DAMP_LOADED, launchDir)) {
+          // band lets go of the projectile
+          const p = Object.assign(loaded, {
+            x: pouch.x, y: pouch.y, vx: pouch.vx, vy: pouch.vy,
+            age: 0, trail: [], resting: false, restT: 0
+          });
+          projectiles.push(p);
+          lastSpeed = len(p.vx, p.vy) / PX_PER_M;
+          // momentum the pouch keeps after letting go
+          pouch.vx *= 1.4; pouch.vy *= 1.4;
+          loaded = null;
+          launching = false;
+          reloadT = 0.7;
+        }
+      } else {
+        stepBand(pouch, h, POUCH_MASS, BAND_DAMP_FREE, null);
+      }
+    }
+  }
+
+  if (!loaded && !launching) {
+    reloadT -= dt;
+    if (reloadT <= 0 && len(pouch.x - S.R.x, pouch.y - S.R.y) < 25) reload();
+  }
+  if (loaded) loaded.pop = Math.min(1, loaded.pop + dt * 6);
+
+  // projectiles
+  const rects = solidRects();
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const p = projectiles[i];
+    p.age += dt;
+    if (p.resting) {
+      p.restT += dt;
+      if (p.restT > 2) projectiles.splice(i, 1);
+      continue;
+    }
+
+    let gone = false;
+    const steps = 4, sh = dt / steps;
+    for (let s = 0; s < steps && !gone; s++) {
+      p.vy += G * sh;
+      p.vx *= 1 - AIR_DRAG * sh;
+      p.vy *= 1 - AIR_DRAG * sh;
+      p.x += p.vx * sh;
+      p.y += p.vy * sh;
+      p.rot += (p.vx / 300) * sh * 6;
+
+      // targets
+      for (const t of targets) {
+        if (!t.alive) continue;
+        if (p.x + p.r > t.x && p.x - p.r < t.x + t.w && p.y + p.r > t.y && p.y - p.r < t.y + t.h) {
+          breakTarget(t, p.vx, p.vy);
+          if (p.type === "rock") {
+            p.vx *= 0.6; p.vy *= 0.6;
+          } else {
+            const nx = p.vx > 0 ? -1 : 1;
+            gone = impact(p, p.x, p.y, nx, 0, "target");
+          }
+          break;
+        }
+      }
+      if (gone) break;
+
+      // platforms & posts
+      for (const r of rects) {
+        const cx = clamp(p.x, r.x, r.x + r.w), cy = clamp(p.y, r.y, r.y + r.h);
+        const dx = p.x - cx, dy = p.y - cy;
+        if (dx * dx + dy * dy < p.r * p.r) {
+          const d = len(dx, dy) || 1;
+          let nx = dx / d, ny = dy / d;
+          if (!dx && !dy) { nx = 0; ny = -1; }
+          gone = impact(p, cx, cy, nx, ny, "platform");
+          if (!gone) bounce(p, nx, ny, cx + nx * p.r, cy + ny * p.r);
+          break;
+        }
+      }
+      if (gone) break;
+
+      // wall
+      if (p.x + p.r >= WALL) {
+        gone = impact(p, WALL, p.y, -1, 0, "wall");
+        if (!gone) bounce(p, -1, 0, WALL - p.r, p.y);
+      }
+      // ground
+      else if (p.y + p.r >= GROUND) {
+        gone = impact(p, p.x, GROUND, 0, -1, "ground");
+        if (!gone) bounce(p, 0, -1, p.x, GROUND - p.r);
+      }
+      // off screen left
+      else if (p.x < -60) gone = true;
+    }
+
+    if (gone) { projectiles.splice(i, 1); continue; }
+
+    p.trail.push({ x: p.x, y: p.y });
+    if (p.trail.length > 12) p.trail.shift();
+
+    // fuse sparks
+    if (p.type === "bomb") emitFuse(p.x, p.y, p.rot);
+  }
+  if (loaded && loaded.type === "bomb") emitFuse(pouch.x, pouch.y, loaded.rot);
+
+  // particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const q = particles[i];
+    if (q.delay > 0) { q.delay -= dt; continue; }
+    q.age += dt;
+    if (q.age > q.life) { particles.splice(i, 1); continue; }
+    q.vy += q.grav * dt;
+    if (q.drag) { q.vx *= 1 - q.drag * dt; q.vy *= 1 - q.drag * dt; }
+    q.x += q.vx * dt;
+    q.y += q.vy * dt;
+    q.rot += q.vr * dt;
+
+    if (q.kind === "drop") {
+      if (q.y >= GROUND) {
+        q.water ? decalDot(q.x, GROUND + rand(0, 3), "rgba(40,80,130,0.18)", q.size * 1.6)
+                : decalDot(q.x, GROUND + rand(0, 4), q.color, q.size * 0.9);
+        particles.splice(i, 1);
+      } else if (q.x >= WALL) {
+        q.water ? decalDot(WALL + 2, q.y, "rgba(40,80,130,0.2)", q.size * 1.4)
+                : decalDot(WALL + 1, q.y, q.color, q.size * 0.9);
+        particles.splice(i, 1);
+      }
+    } else if (q.kind === "chunk" && q.y >= GROUND) {
+      q.y = GROUND; q.vy *= -0.3; q.vx *= 0.6;
+    }
+  }
+
+  for (let i = rings.length - 1; i >= 0; i--) {
+    rings[i].age += dt;
+    if (rings[i].age > rings[i].life) rings.splice(i, 1);
+  }
+
+  // fragments of broken targets
+  for (let i = fragments.length - 1; i >= 0; i--) {
+    const f = fragments[i];
+    f.age += dt;
+    if (f.age > 4) { fragments.splice(i, 1); continue; }
+    f.vy += G * dt;
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    f.rot += f.vr * dt;
+    if (f.y > GROUND - 3) {
+      f.y = GROUND - 3;
+      f.vy *= -0.3; f.vx *= 0.7; f.vr *= 0.6;
+    }
+    if (f.x > WALL - 3) { f.x = WALL - 3; f.vx *= -0.4; }
+  }
+
+  if (impactText) { impactText.age += dt; if (impactText.age > 0.8) impactText = null; }
+  shakeT = Math.max(0, shakeT - dt);
+  if (!shakeT) shakeAmp = 0;
+  flash = Math.max(0, flash - dt * 2.5);
+
+  updateLoops();
+}
+
+function bounce(p, nx, ny, x, y) {
+  const vn = p.vx * nx + p.vy * ny;
+  if (vn >= 0) return;
+  p.x = x; p.y = y;
+  p.vx -= 1.35 * vn * nx;
+  p.vy -= 1.35 * vn * ny;
+  p.vx *= 0.75; p.vy *= 0.75;
+  if (ny < -0.5 && len(p.vx, p.vy) < 40) { p.resting = true; p.vx = p.vy = 0; }
+}
+
+function emitFuse(x, y, rot) {
+  if (Math.random() < 0.7) {
+    const fx = x + Math.cos(rot - 1.2) * 15, fy = y + Math.sin(rot - 1.2) * 15;
+    addParticle({ kind: "spark", x: fx, y: fy, vx: rand(-60, 60), vy: rand(-90, 10), life: rand(0.15, 0.35), size: rand(1, 2), grav: 200 });
+  }
+}
+
+// ===================================
+// RENDER
+// ===================================
+
+function render() {
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+
+  if (shakeT > 0) ctx.translate(rand(-1, 1) * shakeAmp * Math.min(1, shakeT * 3), rand(-1, 1) * shakeAmp * Math.min(1, shakeT * 3));
+
+  ctx.drawImage(bgLayer, 0, 0, W, H);
+  ctx.drawImage(decalLayer, 0, 0, W, H);
+
+  drawTargets();
+  drawFragments();
+
+  // slingshot, back to front
+  drawStick();
+  drawStrand(S.A);
+  drawPouch();
+  if (loaded) drawProjectile(Object.assign({}, loaded, { x: pouch.x, y: pouch.y }), loaded.pop);
+  drawStrand(S.B);
+  drawForkTip(S.B);
+
+  if (showGuide && loaded && pullAmount() > 12 && (dragging || kbCharging)) drawGuide();
+
+  for (const p of projectiles) drawProjectile(p, 1);
+  drawParticles();
+  drawRings();
+
+  if (impactText) {
+    const k = impactText.age / 0.8;
+    ctx.save();
+    ctx.globalAlpha = 1 - k;
+    ctx.font = `800 ${26 + k * 10}px system-ui, Arial`;
+    ctx.textAlign = "center";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "#0008";
+    ctx.strokeText(impactText.text, impactText.x, impactText.y - k * 30);
+    ctx.fillStyle = impactText.color;
+    ctx.fillText(impactText.text, impactText.x, impactText.y - k * 30);
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(255,240,210,${flash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function drawStick() {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#5a3a1e";
+  ctx.lineWidth = 15;
+  ctx.beginPath();
+  ctx.moveTo(S.base.x, S.base.y);
+  ctx.lineTo(S.joint.x, S.joint.y);
+  ctx.lineTo(S.A.x, S.A.y);
+  ctx.stroke();
+  ctx.strokeStyle = "#8a5a30";
+  ctx.lineWidth = 9;
+  ctx.stroke();
+
+  // grip wrap
+  ctx.strokeStyle = "#2b2b2b";
+  ctx.lineWidth = 17;
+  ctx.beginPath();
+  ctx.moveTo(S.base.x, S.base.y - 20);
+  ctx.lineTo(S.joint.x, S.joint.y + 20);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawForkTip(T) {
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#5a3a1e";
+  ctx.lineWidth = 15;
+  ctx.beginPath(); ctx.moveTo(S.joint.x, S.joint.y); ctx.lineTo(T.x, T.y); ctx.stroke();
+  ctx.strokeStyle = "#9b6838";
+  ctx.lineWidth = 9;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawStrand(T) {
+  const l = len(pouch.x - T.x, pouch.y - T.y);
+  const w = clamp(7 * (S.L0 * 1.3) / l, 2.2, 7);   // thinner as it stretches
+  const tension = clamp((l - S.L0) / (MAX_PULL + 20), 0, 1);
+  ctx.save();
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "#5c120c";
+  ctx.lineWidth = w + 2;
+  ctx.beginPath(); ctx.moveTo(T.x, T.y); ctx.lineTo(pouch.x, pouch.y); ctx.stroke();
+  ctx.strokeStyle = `hsl(${8 + tension * 10}, ${70 + tension * 20}%, ${42 + tension * 12}%)`;
+  ctx.lineWidth = w;
+  ctx.stroke();
+  // wrap at the fork tip
+  ctx.fillStyle = "#2b2b2b";
+  ctx.beginPath(); ctx.arc(T.x, T.y, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawPouch() {
+  const dx = (S.A.x + S.B.x) / 2 - pouch.x, dy = (S.A.y + S.B.y) / 2 - pouch.y;
+  const a = Math.atan2(dy, dx);
+  ctx.save();
+  ctx.translate(pouch.x, pouch.y);
+  ctx.rotate(a);
+  ctx.fillStyle = "#4a2f1a";
+  ctx.beginPath();
+  ctx.ellipse(-4, 0, 7, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = "#2a190c";
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawProjectile(p, pop) {
+  const s = 0.3 + 0.7 * easeOutBack(pop);
+  ctx.save();
+
+  // motion trail
+  if (p.trail && p.trail.length > 1 && !p.resting) {
+    for (let i = 0; i < p.trail.length; i++) {
+      const t = p.trail[i], k = i / p.trail.length;
+      ctx.globalAlpha = k * 0.25;
+      ctx.fillStyle = p.type === "paint" ? p.color : p.type === "water" ? "#9bd3ff" : "#ffffff";
+      ctx.beginPath(); ctx.arc(t.x, t.y, p.r * k * 0.8, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = p.resting ? Math.max(0, 1 - (p.restT - 1.2) / 0.8) : 1;
+  }
+  if (p.resting) ctx.globalAlpha = Math.max(0, 1 - (p.restT - 1.2) / 0.8);
+
+  ctx.translate(p.x, p.y);
+
+  if (p.type === "water") {
+    // wobble + stretch along velocity
+    const v = len(p.vx || 0, p.vy || 0);
+    const a = Math.atan2(p.vy || 0, p.vx || 1);
+    const wob = Math.sin((p.age || 0) * 28) * 0.08;
+    ctx.rotate(a);
+    ctx.scale(s * (1 + Math.min(v / 3000, 0.25) + wob), s * (1 - Math.min(v / 4000, 0.15) - wob));
+    const g = ctx.createRadialGradient(-4, -5, 2, 0, 0, p.r);
+    g.addColorStop(0, "#d9f1ff");
+    g.addColorStop(0.4, "#5fb6f5");
+    g.addColorStop(1, "#1f6fb5");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#1f6fb5";
+    ctx.beginPath(); ctx.moveTo(-p.r + 1, 0); ctx.lineTo(-p.r - 5, -4); ctx.lineTo(-p.r - 5, 4); ctx.closePath(); ctx.fill();
+  } else if (p.type === "paint") {
+    ctx.scale(s, s);
+    const g = ctx.createRadialGradient(-3, -4, 1, 0, 0, p.r);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.25, p.color);
+    g.addColorStop(1, shade(p.color, -0.35));
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2); ctx.fill();
+  } else if (p.type === "bomb") {
+    ctx.scale(s, s);
+    ctx.rotate(p.rot);
+    const g = ctx.createRadialGradient(-4, -5, 1, 0, 0, p.r);
+    g.addColorStop(0, "#6c757d");
+    g.addColorStop(1, "#111");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, 0, p.r, 0, Math.PI * 2); ctx.fill();
+    ctx.save();
+    ctx.rotate(-1.2);
+    ctx.fillStyle = "#333";
+    ctx.fillRect(p.r - 3, -3, 6, 6);
+    ctx.strokeStyle = "#c9a26b";
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(p.r + 2, 0); ctx.quadraticCurveTo(p.r + 6, -4, 15, 0); ctx.stroke();
+    ctx.restore();
+  } else {
+    ctx.scale(s, s);
+    ctx.rotate(p.rot);
+    ctx.fillStyle = "#8a8178";
+    ctx.beginPath();
+    p.shape.forEach((k, i) => {
+      const a = (i / p.shape.length) * Math.PI * 2;
+      const x = Math.cos(a) * p.r * k, y = Math.sin(a) * p.r * k;
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    });
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "#5d564f";
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff30";
+    ctx.beginPath(); ctx.arc(-3, -3, 3, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawGuide() {
+  const st = predictLaunch(pouch.x, pouch.y);
+  let x = st.x, y = st.y, vx = st.vx, vy = st.vy;
+  const r = AMMO[ammoKey].r;
+  ctx.save();
+  for (let i = 0; i < 45; i++) {
+    for (let s = 0; s < 4; s++) {
+      const h = 1 / 120;
+      vy += G * h;
+      vx *= 1 - AIR_DRAG * h; vy *= 1 - AIR_DRAG * h;
+      x += vx * h; y += vy * h;
+    }
+    if (y > GROUND || x > WALL || x < 0) break;
+    ctx.globalAlpha = 0.85 * (1 - i / 45);
+    ctx.fillStyle = "#fff";
+    ctx.beginPath(); ctx.arc(x, y, Math.max(1.2, r * 0.25 * (1 - i / 60)), 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawTargets() {
+  for (const t of targets) {
+    if (!t.alive) continue;
+    if (t.type === "crate") {
+      ctx.fillStyle = "#b07b45";
+      ctx.fillRect(t.x, t.y, t.w, t.h);
+      ctx.strokeStyle = "#6b4423";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(t.x + 1.5, t.y + 1.5, t.w - 3, t.h - 3);
+      ctx.beginPath();
+      ctx.moveTo(t.x + 3, t.y + 3); ctx.lineTo(t.x + t.w - 3, t.y + t.h - 3);
+      ctx.stroke();
+    } else {
+      const neck = 5;
+      ctx.save();
+      ctx.globalAlpha = 0.9;
+      const g = ctx.createLinearGradient(t.x, 0, t.x + t.w, 0);
+      g.addColorStop(0, shade(t.color, 0.25));
+      g.addColorStop(0.35, t.color);
+      g.addColorStop(1, shade(t.color, -0.4));
+      ctx.fillStyle = g;
+      roundRect(t.x, t.y + 16, t.w, t.h - 16, 4);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(t.x, t.y + 18);
+      ctx.quadraticCurveTo(t.x + 1, t.y + 10, t.x + t.w / 2 - neck / 2, t.y + 6);
+      ctx.lineTo(t.x + t.w / 2 + neck / 2, t.y + 6);
+      ctx.quadraticCurveTo(t.x + t.w - 1, t.y + 10, t.x + t.w, t.y + 18);
+      ctx.fill();
+      ctx.fillRect(t.x + t.w / 2 - neck / 2, t.y, neck, 7);
+      ctx.fillStyle = "#ffffff55";
+      ctx.fillRect(t.x + 3, t.y + 20, 2, t.h - 26);
+      ctx.restore();
+    }
+  }
+}
+
+function drawFragments() {
+  for (const f of fragments) {
+    ctx.save();
+    ctx.globalAlpha = f.age > 3 ? 4 - f.age : 1;
+    ctx.translate(f.x, f.y);
+    ctx.rotate(f.rot);
+    ctx.beginPath();
+    f.pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.closePath();
+    ctx.fillStyle = f.color;
+    if (f.glass) ctx.globalAlpha *= 0.8;
+    ctx.fill();
+    ctx.strokeStyle = f.glass ? "#ffffff90" : "#6b4423";
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
+function drawParticles() {
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const q of particles) {
+    if (q.delay > 0) continue;
+    const k = q.age / q.life;
+    if (q.kind === "drop") {
+      ctx.strokeStyle = q.color;
+      ctx.globalAlpha = 1 - k * 0.3;
+      ctx.lineWidth = q.size;
+      ctx.beginPath();
+      ctx.moveTo(q.x, q.y);
+      ctx.lineTo(q.x - q.vx * 0.02, q.y - q.vy * 0.02);
+      ctx.stroke();
+    } else if (q.kind === "chunk") {
+      ctx.globalAlpha = 1 - k;
+      ctx.fillStyle = q.color;
+      ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(q.rot);
+      ctx.fillRect(-q.size / 2, -q.size / 3, q.size, q.size * 0.66);
+      ctx.restore();
+    } else if (q.kind === "dust") {
+      ctx.globalAlpha = (1 - k) * 0.5;
+      ctx.fillStyle = `rgb(${q.color})`;
+      ctx.beginPath(); ctx.arc(q.x, q.y, q.size * (0.6 + k * 1.4), 0, Math.PI * 2); ctx.fill();
+    } else if (q.kind === "smoke") {
+      ctx.globalAlpha = (1 - k) * 0.55;
+      const c = 70 + k * 60;
+      ctx.fillStyle = `rgb(${c},${c},${c})`;
+      ctx.beginPath(); ctx.arc(q.x, q.y, q.size * (0.7 + k * 1.6), 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // glowing stuff, additive
+  ctx.globalCompositeOperation = "lighter";
+  for (const q of particles) {
+    if (q.delay > 0) continue;
+    const k = q.age / q.life;
+    if (q.kind === "fire") {
+      const r = q.size * (0.5 + k * 1.2);
+      const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r);
+      const hue = 50 - k * 45;
+      g.addColorStop(0, `hsla(${hue},100%,${75 - k * 30}%,${1 - k})`);
+      g.addColorStop(1, `hsla(${hue},100%,40%,0)`);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(q.x, q.y, r, 0, Math.PI * 2); ctx.fill();
+    } else if (q.kind === "spark") {
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = `hsl(${45 - k * 30},100%,${70 - k * 20}%)`;
+      ctx.lineWidth = q.size;
+      ctx.beginPath();
+      ctx.moveTo(q.x, q.y);
+      ctx.lineTo(q.x - q.vx * 0.025, q.y - q.vy * 0.025);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function drawRings() {
+  ctx.save();
+  for (const r of rings) {
+    const k = r.age / r.life;
+    ctx.strokeStyle = `rgba(${r.color},${(1 - k) * 0.8})`;
+    ctx.lineWidth = r.w * (1 - k) + 1;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.r + (r.max - r.r) * easeOut(k), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function shade(hex, amt) {
+  const n = parseInt(hex.slice(1), 16);
+  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = v => clamp(Math.round(amt < 0 ? v * (1 + amt) : v + (255 - v) * amt), 0, 255);
+  return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+const easeOutBack = t => { const c = 1.7; return 1 + (c + 1) * Math.pow(t - 1, 3) + c * Math.pow(t - 1, 2); };
+
+// ===================================
+// UI
+// ===================================
+
+function renderUI() {
+  const pull = loaded && (dragging || kbCharging || launching) ? pullAmount() / MAX_PULL : 0;
+  const t = clamp(pull, 0, 1);
+  $("tension").textContent = Math.round(t * 100) + "%";
+  $("bar").style.width = t * 100 + "%";
+  $("bar").style.background = `hsl(${50 - t * 50}, 95%, 60%)`;
+
+  let speed = lastSpeed;
+  if (loaded && (dragging || kbCharging) && pullAmount() > 12) {
+    const st = predictLaunch(pouch.x, pouch.y);
+    speed = len(st.vx, st.vy) / PX_PER_M;
+  }
+  $("speed").innerHTML = (speed == null ? "—" : speed.toFixed(1)) + " <small>m/s</small>";
+  $("score").textContent = `${shots} / ${hitCount}`;
+
+  const alive = targets.filter(x => x.alive).length;
+  $("targetBadge").textContent = `TARGETS ${targets.length - alive} / ${targets.length}`;
+
+  let s, c = "#ff7a59";
+  if ((dragging || kbCharging) && t > 0.97) { s = "MAXIMUM STRETCH"; c = "#ff4d4d"; }
+  else if (dragging || kbCharging) { s = t > 0.05 ? "STRETCHING" : "GRABBED"; c = `hsl(${50 - t * 50},95%,62%)`; }
+  else if (launching) s = "RELEASED!";
+  else if (projectiles.some(p => !p.resting)) s = "IN FLIGHT";
+  else if (!alive) { s = "ALL TARGETS DOWN — PRESS R"; c = "#51cf66"; }
+  else if (!loaded) s = "RELOADING";
+  else { s = "READY"; c = "#8ce99a"; }
+  const el = $("status");
+  if (el.textContent !== s) el.textContent = s;
+  el.style.color = c;
+}
+
+// ===================================
+// LOOP
+// ===================================
+
+let prev = performance.now();
+function frame(now) {
+  let dt = Math.min((now - prev) / 1000, 0.033);
+  prev = now;
+
+  // brief slow motion after big impacts
+  if (slowT > 0) {
+    slowT -= dt;
+    timeScale = 0.3 + 0.7 * (1 - Math.min(1, slowT / 0.3));
+  } else timeScale = 1;
+
+  update(dt * timeScale);
+  render();
+  renderUI();
+  requestAnimationFrame(frame);
+}
+
+resize();
+setAmmo("paint");
+reload();
+requestAnimationFrame(frame);
+</script>
+<!-- back to index -->
+<style>
+.sims-back{position:fixed;top:12px;left:12px;z-index:2147483000;display:inline-flex;align-items:center;gap:6px;
+padding:6px 12px;border-radius:999px;font:500 13px/1 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+color:#e8edf5;text-decoration:none;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14);
+backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;transition:background .15s}
+.sims-back:hover{background:rgba(0,0,0,.7)}
+.sims-back:focus-visible{outline:2px solid #7cc4ff;outline-offset:2px}
+</style>
+<a class="sims-back" href="index.html">&larr; All sims</a>
+</body>
+</html>

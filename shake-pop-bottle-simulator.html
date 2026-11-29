@@ -1,0 +1,1313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shake &amp; Pop Bottle Simulator</title>
+<style>
+* { box-sizing: border-box; }
+
+:root {
+  --bg: #0e0d12;
+  --panel: #18161f;
+  --border: #322d3c;
+  --text: #efeaf5;
+  --muted: #9a90a8;
+  --accent: #ffcf5a;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top, #1d1a26, var(--bg) 70%);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.container { width: 100%; max-width: 860px; padding: 24px; text-align: center; }
+
+h1 { font-size: 27px; margin: 0 0 6px; letter-spacing: .5px; }
+.subtitle { color: var(--muted); margin-bottom: 20px; font-size: 14px; }
+
+.stage {
+  position: relative;
+  height: 470px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+.stage.dragging { cursor: grabbing; }
+
+#view { width: 100%; height: 100%; display: block; }
+
+.badge {
+  position: absolute;
+  top: 12px;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  border: 1px solid #ffffff22;
+  color: #fff;
+  background: #0008;
+  pointer-events: none;
+}
+.badge.left { left: 12px; }
+.badge.right { right: 12px; }
+
+.hint {
+  position: absolute;
+  bottom: 10px;
+  left: 0; right: 0;
+  font-size: 12px;
+  color: #ffffff90;
+  pointer-events: none;
+}
+
+.info {
+  margin-top: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 18px;
+  text-align: left;
+  align-items: end;
+}
+
+.unit { color: var(--muted); font-size: 11px; letter-spacing: 2px; }
+.value { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.value small { font-size: 13px; color: var(--muted); font-weight: 500; }
+
+.bar { margin-top: 10px; background: #2b2734; height: 10px; border-radius: 20px; overflow: hidden; }
+.bar-fill { width: 0%; height: 100%; background: #8ce99a; }
+.mini { margin-top: 8px; height: 6px; }
+
+.status { margin-top: 10px; font-size: 13px; font-weight: 600; letter-spacing: 1px; color: var(--accent); }
+
+.controls {
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: #c3b9cf;
+  font-size: 13px;
+}
+
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 12px; line-height: 2.1; text-align: left; }
+
+kbd {
+  background: #3a3446;
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid #5d5470;
+  margin-right: 6px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+.row .label { color: var(--muted); font-size: 11px; letter-spacing: 1.5px; align-self: center; margin-right: 4px; }
+
+button {
+  background: #2a2535;
+  border: 1px solid #5d5470;
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  user-select: none;
+  touch-action: none;
+}
+button:hover { background: #363044; }
+button:active, button.pressed { background: #453d56; }
+button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .info { grid-template-columns: 1fr 1fr; }
+  .info > :first-child { grid-column: 1 / -1; }
+  .keys { grid-template-columns: 1fr 1fr; }
+  .stage { height: 420px; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <h1>Shake &amp; Pop</h1>
+  <div class="subtitle">Shake the bottle, build the pressure, and stand back</div>
+
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="badge left" id="drinkBadge">CHAMPAGNE</div>
+    <div class="badge right" id="psiBadge">0 PSI</div>
+    <div class="hint" id="hint">Grab the bottle and shake it hard — or hold Space</div>
+  </div>
+
+  <div class="info">
+    <div>
+      <div class="unit">PRESSURE</div>
+      <div class="value" id="pressure">0%</div>
+      <div class="bar"><div class="bar-fill" id="bar"></div></div>
+      <div class="status" id="status" aria-live="polite">CALM</div>
+    </div>
+    <div>
+      <div class="unit">SHAKE</div>
+      <div class="value" id="shake">0%</div>
+      <div class="bar mini"><div class="bar-fill" id="shakeBar" style="background:#b197fc"></div></div>
+    </div>
+    <div>
+      <div class="unit">LIQUID LEFT</div>
+      <div class="value" id="liquid">100%</div>
+      <div class="bar mini"><div class="bar-fill" id="liquidBar" style="background:#74c0fc;width:100%"></div></div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="keys">
+      <div><kbd>DRAG</kbd>Grab &amp; shake the bottle</div>
+      <div><kbd>SPACE</kbd>Hold to shake (builds up)</div>
+      <div><kbd>← →</kbd>Single hard jolts</div>
+      <div><kbd>O</kbd>Open it now</div>
+      <div><kbd>1 2 3</kbd>Drink</div>
+      <div><kbd>R</kbd>New bottle · <kbd>M</kbd>Sound</div>
+    </div>
+
+    <div class="row">
+      <button id="btnShake">↔ Hold to shake</button>
+      <button id="btnOpen">Open it</button>
+      <button id="btnNew">New bottle</button>
+      <button id="btnSound">Sound: on</button>
+    </div>
+
+    <div class="row" id="drinkRow">
+      <span class="label">DRINK</span>
+      <button data-drink="champagne">1 · Champagne</button>
+      <button data-drink="soda">2 · Soda</button>
+      <button data-drink="beer">3 · Beer</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===================================
+// SHAKE & POP BOTTLE SIMULATOR
+// ===================================
+
+const $ = id => document.getElementById(id);
+const stage = $("stage");
+const view = $("view");
+const ctx = view.getContext("2d");
+
+const bgLayer = document.createElement("canvas");
+const decal = document.createElement("canvas");
+const bgc = bgLayer.getContext("2d");
+const dcc = decal.getContext("2d");
+
+// metaball foam buffers
+const FIELD_SCALE = 0.5;
+const field = document.createElement("canvas");
+const fctx = field.getContext("2d", { willReadFrequently: true });
+const out = document.createElement("canvas");
+const octx = out.getContext("2d");
+let outImage = null;
+
+let W = 0, H = 0, DPR = 1, TABLE = 0;
+
+// ---------- DRINKS ----------
+const DRINKS = {
+  champagne: {
+    name: "CHAMPAGNE", cap: "cork", maxPsi: 90, build: 1.0,
+    glass: "rgba(30,75,45,0.72)", glassHi: "rgba(160,220,170,0.35)",
+    liquid: "#e9cf7a", foam: [255, 246, 205], foamEdge: [255, 255, 245], spray: "255,245,200",
+    neckHalf: 11, bodyHalf: 31, label: "champagne", accent: "#ffcf5a"
+  },
+  soda: {
+    name: "SODA", cap: "screw", maxPsi: 60, build: 1.3,
+    glass: "rgba(210,235,255,0.16)", glassHi: "rgba(255,255,255,0.45)",
+    liquid: "#3a1a0c", foam: [196, 140, 98], foamEdge: [250, 232, 210], spray: "220,170,130",
+    neckHalf: 10, bodyHalf: 32, label: "soda", accent: "#ff6b6b"
+  },
+  beer: {
+    name: "BEER", cap: "crown", maxPsi: 45, build: 1.15,
+    glass: "rgba(120,58,10,0.62)", glassHi: "rgba(255,200,140,0.3)",
+    liquid: "#d9901c", foam: [255, 246, 222], foamEdge: [255, 255, 250], spray: "255,240,210",
+    neckHalf: 8, bodyHalf: 28, label: "beer", accent: "#ffa94d"
+  }
+};
+let drinkKey = "champagne";
+let drink = DRINKS.champagne;
+
+// ---------- SETTINGS ----------
+const G = 1000;
+const HALF_H = 100;            // bottle half height (local units)
+const SPRING_K = 190;          // how tightly the bottle follows your hand
+const SPRING_D = 16;
+const LEAK = 0.02;             // pressure relaxes slowly when left alone
+
+// ---------- STATE ----------
+const bottle = { x: 0, y: 0, vx: 0, vy: 0, a: 0, va: 0 };
+let rest = { x: 0, y: 0 };
+let target = { x: 0, y: 0 };
+let grabbed = false;
+let grabOffset = { x: 0, y: 0 };
+let pointerId = null;
+
+let autoShake = false;
+let autoAmp = 0, autoPhase = 0;
+
+let pressure = 0;
+let popAt = 0.95;
+let shakeLevel = 0;            // smoothed shake intensity 0..1
+let prevV = { x: 0, y: 0 };
+
+let popped = false;
+let erupt = 0;                 // eruption strength, decays after the pop
+let liquid = 1;
+let slosh = 0, sloshV = 0;
+
+let cap = null;                // flying cap / cork
+let bubbles = [];
+let foam = [];
+let spray = [];
+let rings = [];
+let shakeT = 0, shakeAmp = 0;
+let slowT = 0;
+let flash = 0;
+let popText = null;
+let onTable = true;
+
+const keys = {};
+
+// ---------- HELPERS ----------
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const len = (x, y) => Math.hypot(x, y);
+const mix = (a, b, t) => a + (b - a) * t;
+
+function toWorld(lx, ly) {
+  const c = Math.cos(bottle.a), s = Math.sin(bottle.a);
+  return { x: bottle.x + lx * c - ly * s, y: bottle.y + lx * s + ly * c };
+}
+function axis() { return { x: Math.sin(bottle.a), y: -Math.cos(bottle.a) }; }
+
+// ===================================
+// SOUND
+// ===================================
+
+let audio = null;
+let soundOn = true;
+const lastSnd = { splat: 0, creak: 0, hiss: 0 };
+
+function initAudio() {
+  if (audio) { if (audio.ac.state === "suspended") audio.ac.resume(); return; }
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const master = ac.createGain(); master.gain.value = 0.8;
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -12;
+    master.connect(comp); comp.connect(ac.destination);
+
+    const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    const loop = (type, freq, q) => {
+      const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+      const f = ac.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+      const g = ac.createGain(); g.gain.value = 0;
+      const p = ac.createStereoPanner();
+      src.connect(f); f.connect(g); g.connect(p); p.connect(master);
+      src.start(0, Math.random());
+      return { f, g, p };
+    };
+
+    audio = {
+      ac, master, buf,
+      slosh: loop("lowpass", 500, 2),     // liquid sloshing
+      fizz: loop("highpass", 4500, 0.7),  // fizz building up
+      gush: loop("bandpass", 1200, 0.6)   // eruption roar
+    };
+  } catch (e) {
+    audio = null;
+    $("btnSound").textContent = "Sound unavailable";
+  }
+}
+
+const canPlay = () => audio && soundOn;
+const panFor = x => clamp((x / W) * 2 - 1, -0.85, 0.85);
+
+function noise(x, at, dur, type, freq, q, vol, sweepTo) {
+  const { ac, master, buf } = audio;
+  const t = ac.currentTime + at;
+  const src = ac.createBufferSource(); src.buffer = buf;
+  const f = ac.createBiquadFilter(); f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(freq, t);
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const p = ac.createStereoPanner(); p.pan.value = panFor(x);
+  src.connect(f); f.connect(g); g.connect(p); p.connect(master);
+  src.start(t, Math.random() * 1.5, dur + 0.05);
+}
+
+function tone(x, at, type, from, to, dur, vol) {
+  const { ac, master } = audio;
+  const t = ac.currentTime + at;
+  const o = ac.createOscillator(); o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const p = ac.createStereoPanner(); p.pan.value = panFor(x);
+  o.connect(g); g.connect(p); p.connect(master);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+
+function sndPop(x, p) {
+  if (!canPlay()) return;
+  if (drink.cap === "cork") {
+    noise(x, 0, 0.02, "highpass", 1200, 0.7, 0.6 + p * 0.35);           // crack of the cork
+    tone(x, 0, "sine", 700, 180, 0.09, 0.45 + p * 0.3);                 // "thoop"
+    tone(x, 0, "sine", 120, 50, 0.15, 0.3 + p * 0.3);
+  } else if (drink.cap === "screw") {
+    noise(x, 0, 0.012, "highpass", 2500, 0.7, 0.4);                     // seal snaps
+    noise(x, 0.005, 0.3 + p * 0.3, "bandpass", 3200, 0.8, 0.35 + p * 0.4, 1500); // psssh
+    tone(x, 0, "triangle", 900, 300, 0.05, 0.2);
+  } else {
+    tone(x, 0, "triangle", 1700, 700, 0.035, 0.35);                     // crown cap "tssk"
+    noise(x, 0, 0.18, "highpass", 3500, 0.7, 0.35 + p * 0.3);
+  }
+  if (p > 0.4) noise(x, 0, 0.5, "lowpass", 900, 0.7, 0.3 * p, 150);       // whoomph
+}
+
+function sndCapBounce(x, v) {
+  if (!canPlay()) return;
+  const k = clamp(v / 900, 0.1, 1);
+  if (drink.cap === "cork") {
+    tone(x, 0, "sine", rand(380, 480), 220, 0.05, 0.12 + k * 0.25);
+  } else {
+    const f = rand(3200, 4800);
+    tone(x, 0, "sine", f, f * 0.98, 0.12, 0.06 + k * 0.12);
+    tone(x, 0, "sine", f * 1.48, f * 1.45, 0.08, 0.04 + k * 0.06);
+  }
+}
+
+function sndThunk(x, v) {
+  if (!canPlay()) return;
+  const k = clamp(v / 700, 0.1, 1);
+  tone(x, 0, "sine", 170, 70, 0.12, 0.2 + k * 0.35);
+  const f = drinkKey === "soda" ? 900 : rand(2200, 2800);
+  tone(x, 0, "sine", f, f * 0.99, drinkKey === "soda" ? 0.05 : 0.18, 0.04 + k * 0.08);
+}
+
+function sndJolt(x) {
+  if (!canPlay()) return;
+  noise(x, 0, 0.15, "lowpass", 700, 3, 0.25, 250);
+  tone(x, 0, "sine", rand(300, 450), 150, 0.08, 0.06);
+}
+
+function sndCreak(x) {
+  if (!canPlay()) return;
+  const now = audio.ac.currentTime;
+  if (now - lastSnd.creak < 0.12) return;
+  lastSnd.creak = now;
+  if (drinkKey === "soda") noise(x, 0, 0.015, "bandpass", rand(1500, 3000), 4, rand(0.06, 0.15));   // plastic crackle
+  else noise(x, 0, 0.03, "highpass", 5000, 0.7, rand(0.04, 0.09));                                  // escaping hiss
+}
+
+function sndSplat(x) {
+  if (!canPlay()) return;
+  const now = audio.ac.currentTime;
+  if (now - lastSnd.splat < 0.05) return;
+  lastSnd.splat = now;
+  noise(x, 0, 0.06, "lowpass", 1100, 0.8, rand(0.04, 0.1));
+}
+
+function updateLoops() {
+  if (!audio) return;
+  const t = audio.ac.currentTime;
+  const on = soundOn ? 1 : 0;
+
+  audio.slosh.f.frequency.setTargetAtTime(300 + shakeLevel * 900, t, 0.05);
+  audio.slosh.g.gain.setTargetAtTime(on * (popped ? 0 : shakeLevel * 0.35 * liquid), t, 0.05);
+  audio.slosh.p.pan.setTargetAtTime(panFor(bottle.x), t, 0.05);
+
+  const fizz = popped ? 0 : Math.pow(pressure, 2) * 0.07;
+  audio.fizz.g.gain.setTargetAtTime(on * fizz, t, 0.1);
+
+  audio.gush.f.frequency.setTargetAtTime(700 + erupt * 1800, t, 0.05);
+  audio.gush.g.gain.setTargetAtTime(on * erupt * 0.45, t, 0.05);
+  audio.gush.p.pan.setTargetAtTime(panFor(bottle.x), t, 0.05);
+}
+
+function toggleSound() {
+  initAudio();
+  if (!audio) return;
+  soundOn = !soundOn;
+  $("btnSound").textContent = "Sound: " + (soundOn ? "on" : "off");
+}
+
+// ===================================
+// LAYOUT
+// ===================================
+
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  W = stage.clientWidth;
+  H = stage.clientHeight;
+  [view, bgLayer, decal].forEach(c => {
+    c.width = Math.round(W * DPR);
+    c.height = Math.round(H * DPR);
+    c.getContext("2d").setTransform(DPR, 0, 0, DPR, 0, 0);
+  });
+  field.width = out.width = Math.ceil(W * FIELD_SCALE);
+  field.height = out.height = Math.ceil(H * FIELD_SCALE);
+  outImage = octx.createImageData(out.width, out.height);
+
+  TABLE = H - 70;
+  rest = { x: W * 0.5, y: TABLE - HALF_H };
+  if (!bottle.x || onTable) { bottle.x = rest.x; bottle.y = rest.y; }
+  target = { ...rest };
+  drawBackground();
+}
+window.addEventListener("resize", resize);
+
+function drawBackground() {
+  const g = bgc;
+  const wall = g.createLinearGradient(0, 0, 0, TABLE);
+  wall.addColorStop(0, "#2a2233");
+  wall.addColorStop(1, "#3c3044");
+  g.fillStyle = wall;
+  g.fillRect(0, 0, W, H);
+
+  // wallpaper stripes
+  g.fillStyle = "#ffffff06";
+  for (let x = 0; x < W; x += 34) g.fillRect(x, 0, 14, TABLE);
+
+  // warm spotlight
+  const spot = g.createRadialGradient(W / 2, TABLE - 120, 20, W / 2, TABLE - 120, 360);
+  spot.addColorStop(0, "#ffe8b830");
+  spot.addColorStop(1, "#ffe8b800");
+  g.fillStyle = spot;
+  g.fillRect(0, 0, W, H);
+
+  // party bunting
+  const cols = ["#ff6b6b", "#ffd43b", "#69db7c", "#4dabf7", "#da77f2"];
+  g.strokeStyle = "#ffffff40";
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(0, 30);
+  g.quadraticCurveTo(W / 2, 80, W, 30);
+  g.stroke();
+  for (let i = 1; i < 16; i++) {
+    const t = i / 16;
+    const x = t * W;
+    const y = mix(mix(30, 80, t), mix(80, 30, t), t);
+    g.fillStyle = cols[i % cols.length];
+    g.beginPath();
+    g.moveTo(x - 10, y);
+    g.lineTo(x + 10, y);
+    g.lineTo(x, y + 20);
+    g.closePath();
+    g.fill();
+  }
+
+  // table
+  const top = g.createLinearGradient(0, TABLE, 0, H);
+  top.addColorStop(0, "#8c5a35");
+  top.addColorStop(0.12, "#6e4527");
+  top.addColorStop(1, "#3d2614");
+  g.fillStyle = top;
+  g.fillRect(0, TABLE, W, H - TABLE);
+  g.fillStyle = "#b07a4d";
+  g.fillRect(0, TABLE, W, 4);
+  g.strokeStyle = "#00000025";
+  for (let i = 0; i < 6; i++) {
+    g.beginPath();
+    g.moveTo(0, TABLE + 14 + i * 9);
+    g.bezierCurveTo(W * 0.3, TABLE + 10 + i * 9, W * 0.6, TABLE + 20 + i * 9, W, TABLE + 12 + i * 9);
+    g.stroke();
+  }
+}
+
+// ===================================
+// BOTTLE SHAPE
+// ===================================
+
+function bottlePath(g) {
+  const b = drink.bodyHalf;
+  const n = drink.neckHalf;
+  const bulge = drinkKey === "soda" && !popped ? 1 + pressure * 0.07 : 1;
+  const bb = b * bulge;
+  g.beginPath();
+  g.moveTo(-bb + 6, HALF_H);
+  g.quadraticCurveTo(-bb, HALF_H, -bb, HALF_H - 8);
+  g.lineTo(-bb, -18);
+  g.bezierCurveTo(-bb, -45, -n, -50, -n, -64);
+  g.lineTo(-n, -HALF_H + 6);
+  g.lineTo(-n - 2.5, -HALF_H + 6);
+  g.lineTo(-n - 2.5, -HALF_H);
+  g.lineTo(n + 2.5, -HALF_H);
+  g.lineTo(n + 2.5, -HALF_H + 6);
+  g.lineTo(n, -HALF_H + 6);
+  g.lineTo(n, -64);
+  g.bezierCurveTo(n, -50, bb, -45, bb, -18);
+  g.lineTo(bb, HALF_H - 8);
+  g.quadraticCurveTo(bb, HALF_H, bb - 6, HALF_H);
+  g.closePath();
+}
+
+// liquid surface height in local coordinates
+function liquidLevel() {
+  // full ≈ just below the shoulder, empty = bottom
+  return mix(HALF_H - 2, -40, liquid * 0.92);
+}
+
+function drawBottle() {
+  const t = performance.now() / 1000;
+  const strain = !popped && pressure > 0.7 ? (pressure - 0.7) / 0.3 : 0;
+  const jitter = strain * 1.6;
+
+  ctx.save();
+  ctx.translate(bottle.x + rand(-jitter, jitter), bottle.y + rand(-jitter, jitter));
+  ctx.rotate(bottle.a);
+
+  // shadow on the glass edge
+  // ---- liquid (clipped inside the glass, level stays horizontal) ----
+  ctx.save();
+  bottlePath(ctx);
+  ctx.clip();
+
+  ctx.save();
+  ctx.rotate(-bottle.a);                       // back to world orientation
+  const lvl = liquidLevel();
+  const surfY = lvl * Math.cos(bottle.a);      // keep the level roughly constant
+  ctx.fillStyle = drink.liquid;
+  ctx.beginPath();
+  ctx.moveTo(-200, 400);
+  for (let x = -60; x <= 60; x += 6) {
+    const y = surfY + slosh * x * 0.6 + Math.sin(x * 0.12 + t * 9) * (1.5 + shakeLevel * 5);
+    ctx.lineTo(x, y);
+  }
+  ctx.lineTo(200, 400);
+  ctx.closePath();
+  ctx.fill();
+
+  // foam head grows with pressure
+  const head = 3 + (popped ? 0 : pressure * 34) + shakeLevel * 10;
+  const fc = drink.foam;
+  const fg = ctx.createLinearGradient(0, surfY - head, 0, surfY + head * 0.6);
+  fg.addColorStop(0, `rgba(${fc},0)`);
+  fg.addColorStop(0.35, `rgba(${fc},0.85)`);
+  fg.addColorStop(1, `rgba(${fc},0)`);
+  ctx.fillStyle = fg;
+  ctx.fillRect(-60, surfY - head, 120, head * 1.6);
+  ctx.restore();
+
+  // bubbles
+  for (const b of bubbles) {
+    ctx.fillStyle = `rgba(255,255,255,${b.a})`;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+
+  // ---- glass ----
+  bottlePath(ctx);
+  ctx.fillStyle = drink.glass;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = "rgba(255,255,255,0.35)";
+  ctx.stroke();
+
+  // highlights
+  ctx.save();
+  bottlePath(ctx);
+  ctx.clip();
+  ctx.fillStyle = drink.glassHi;
+  ctx.fillRect(-drink.bodyHalf + 6, -30, 5, 120);
+  ctx.fillRect(drink.bodyHalf - 12, -10, 3, 90);
+  ctx.restore();
+
+  drawLabel();
+
+  // strain glow near the neck
+  if (strain > 0) {
+    const g = ctx.createRadialGradient(0, -HALF_H, 2, 0, -HALF_H, 40);
+    g.addColorStop(0, `rgba(255,90,60,${0.5 * strain * (0.6 + 0.4 * Math.sin(t * 30))})`);
+    g.addColorStop(1, "rgba(255,90,60,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(0, -HALF_H, 40, 0, Math.PI * 2); ctx.fill();
+  }
+
+  if (!popped) drawCap(0, -HALF_H - (drink.cap === "cork" ? pressure * 7 : 0), 0, strain);
+
+  ctx.restore();
+}
+
+function drawLabel() {
+  const b = drink.bodyHalf;
+  ctx.save();
+  if (drinkKey === "champagne") {
+    // gold foil on the neck
+    ctx.fillStyle = "#c9a227";
+    ctx.fillRect(-drink.neckHalf - 1, -HALF_H + 4, drink.neckHalf * 2 + 2, 34);
+    ctx.fillStyle = "#f1d77a55";
+    ctx.fillRect(-drink.neckHalf + 2, -HALF_H + 4, 3, 34);
+    ctx.fillStyle = "#f3ead2";
+    ctx.fillRect(-b + 3, 10, b * 2 - 6, 44);
+    ctx.fillStyle = "#7a5a1c";
+    ctx.font = "bold 10px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("BRUT", 0, 30);
+    ctx.font = "8px Georgia, serif";
+    ctx.fillText("CUVÉE", 0, 44);
+  } else if (drinkKey === "soda") {
+    const bb = b * (1 + (popped ? 0 : pressure * 0.07));
+    ctx.fillStyle = "#d62828";
+    ctx.fillRect(-bb, 0, bb * 2, 46);
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-bb, 30);
+    ctx.bezierCurveTo(-10, 8, 10, 40, bb, 16);
+    ctx.stroke();
+    ctx.fillStyle = "#fff";
+    ctx.font = "italic bold 11px system-ui, Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("FIZZ", 0, 20);
+  } else {
+    ctx.fillStyle = "#f8f0dc";
+    ctx.beginPath();
+    ctx.ellipse(0, 30, b - 6, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "#a0521b";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#a0521b";
+    ctx.font = "bold 10px Georgia, serif";
+    ctx.textAlign = "center";
+    ctx.fillText("LAGER", 0, 34);
+  }
+  ctx.restore();
+}
+
+// Draws the cap/cork with its base at (x, y), rotated by rot
+function drawCap(x, y, rot, strain) {
+  ctx.save();
+  ctx.translate(x + rand(-1, 1) * (strain || 0), y);
+  ctx.rotate(rot);
+  const n = drink.neckHalf;
+  if (drink.cap === "cork") {
+    ctx.fillStyle = "#c69c6d";
+    ctx.beginPath();
+    ctx.moveTo(-n + 1, 8);
+    ctx.lineTo(-n + 1, -4);
+    ctx.quadraticCurveTo(-n - 4, -8, -n - 3, -16);
+    ctx.quadraticCurveTo(0, -26, n + 3, -16);
+    ctx.quadraticCurveTo(n + 4, -8, n - 1, -4);
+    ctx.lineTo(n - 1, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#00000025";
+    for (let i = 0; i < 6; i++) ctx.fillRect(rand(-n, n - 2), rand(-18, 4), 2, 2);
+    if (!popped) {
+      // wire cage
+      ctx.strokeStyle = "#cfcfcf";
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-n - 2, 6); ctx.lineTo(-4, -18); ctx.lineTo(4, -18); ctx.lineTo(n + 2, 6);
+      ctx.moveTo(-n - 3, 4); ctx.lineTo(n + 3, 4);
+      ctx.stroke();
+    }
+  } else if (drink.cap === "screw") {
+    ctx.fillStyle = "#e03131";
+    ctx.fillRect(-n - 3, -12, (n + 3) * 2, 14);
+    ctx.fillStyle = "#00000030";
+    for (let i = -n - 2; i < n + 3; i += 3) ctx.fillRect(i, -12, 1, 14);
+    ctx.fillStyle = "#ff8787";
+    ctx.fillRect(-n - 3, -12, (n + 3) * 2, 2);
+  } else {
+    ctx.fillStyle = "#e0b520";
+    ctx.beginPath();
+    ctx.moveTo(-n - 4, 2);
+    for (let i = 0; i <= 8; i++) ctx.lineTo(-n - 4 + i * ((n + 4) * 2 / 8), i % 2 ? 0 : 3);
+    ctx.lineTo(n + 4, -6);
+    ctx.lineTo(-n - 4, -6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#fff3b0";
+    ctx.fillRect(-n - 2, -6, (n + 2) * 2, 2);
+  }
+  ctx.restore();
+}
+
+// ===================================
+// POP & ERUPTION
+// ===================================
+
+function pop() {
+  if (popped) return;
+  popped = true;
+  const p = pressure;
+  erupt = p;
+  const tip = toWorld(0, -HALF_H);
+  const ax = axis();
+
+  const sp = 250 + p * 1100;
+  cap = {
+    x: tip.x, y: tip.y,
+    vx: ax.x * sp + bottle.vx * 0.5 + rand(-40, 40),
+    vy: ax.y * sp + bottle.vy * 0.5,
+    rot: bottle.a, vr: rand(-18, 18) * (0.3 + p),
+    rest: false
+  };
+
+  // recoil
+  bottle.vx -= ax.x * 260 * p;
+  bottle.vy -= ax.y * 120 * p;
+  bottle.va += rand(-1, 1) * 3 * p;
+
+  rings.push({ x: tip.x, y: tip.y, r: 4, max: 60 + p * 140, age: 0, life: 0.35, w: 5 });
+  if (p > 0.5) rings.push({ x: tip.x, y: tip.y, r: 2, max: 40 + p * 60, age: 0, life: 0.22, w: 8 });
+
+  // instant burst of spray
+  for (let i = 0; i < 20 + p * 60; i++) {
+    const a = Math.atan2(ax.y, ax.x) + rand(-0.6, 0.6);
+    const s = rand(200, 900) * (0.3 + p);
+    spawnSpray(tip.x, tip.y, Math.cos(a) * s, Math.sin(a) * s);
+  }
+
+  flash = 0.15 + p * 0.35;
+  shakeT = 0.25 + p * 0.35;
+  shakeAmp = 3 + p * 14;
+  if (p > 0.5) slowT = 0.35;
+
+  const words = p > 0.85 ? "KA-POW!" : p > 0.5 ? "POP!" : p > 0.15 ? "pop" : "pfft…";
+  popText = { text: words, x: tip.x, y: tip.y - 30, age: 0, big: p };
+
+  sndPop(tip.x, p);
+}
+
+function spawnFoam(x, y, vx, vy, r) {
+  if (foam.length > 900) foam.shift();
+  foam.push({ x, y, vx, vy, r });
+}
+
+function spawnSpray(x, y, vx, vy) {
+  if (spray.length > 600) spray.shift();
+  spray.push({ x, y, vx, vy, life: rand(0.4, 1), age: 0, w: rand(1, 2.5) });
+}
+
+function puddle(x, y) {
+  const fc = drink.foam;
+  const g = dcc;
+  g.fillStyle = `rgba(${fc},0.22)`;
+  g.beginPath();
+  g.ellipse(x, y + rand(1, 5), rand(6, 16), rand(2, 4), 0, 0, Math.PI * 2);
+  g.fill();
+}
+
+// ===================================
+// INPUT
+// ===================================
+
+function stagePoint(e) {
+  const r = stage.getBoundingClientRect();
+  return { x: e.clientX - r.left, y: e.clientY - r.top };
+}
+
+stage.addEventListener("pointerdown", e => {
+  initAudio();
+  const p = stagePoint(e);
+  grabbed = true;
+  pointerId = e.pointerId;
+  stage.setPointerCapture(e.pointerId);
+  stage.classList.add("dragging");
+  // grab relative to the bottle so it doesn't jump
+  grabOffset = { x: bottle.x - p.x, y: bottle.y - p.y };
+  if (len(grabOffset.x, grabOffset.y) > 160) grabOffset = { x: 0, y: 0 };
+  target = { x: p.x + grabOffset.x, y: p.y + grabOffset.y };
+});
+
+stage.addEventListener("pointermove", e => {
+  if (!grabbed || e.pointerId !== pointerId) return;
+  const p = stagePoint(e);
+  target = { x: p.x + grabOffset.x, y: p.y + grabOffset.y };
+});
+
+function letGo() {
+  if (!grabbed) return;
+  grabbed = false;
+  stage.classList.remove("dragging");
+}
+stage.addEventListener("pointerup", letGo);
+stage.addEventListener("pointercancel", letGo);
+
+function jolt(dir) {
+  bottle.vx += dir * 700;
+  bottle.vy -= 150;
+  bottle.va += dir * 1.5;
+  onTable = false;
+  sndJolt(bottle.x);
+}
+
+window.addEventListener("keydown", e => {
+  initAudio();
+  const k = e.key;
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(k)) e.preventDefault();
+  if (e.repeat) return;
+  if (k === " ") { autoShake = true; }
+  else if (k === "ArrowLeft") jolt(-1);
+  else if (k === "ArrowRight") jolt(1);
+  else if (k === "o" || k === "O") pop();
+  else if (k === "1") setDrink("champagne");
+  else if (k === "2") setDrink("soda");
+  else if (k === "3") setDrink("beer");
+  else if (k === "r" || k === "R") newBottle();
+  else if (k === "m" || k === "M") toggleSound();
+});
+
+window.addEventListener("keyup", e => {
+  if (e.key === " ") autoShake = false;
+});
+
+window.addEventListener("blur", () => { autoShake = false; letGo(); });
+
+const shakeBtn = $("btnShake");
+shakeBtn.addEventListener("pointerdown", e => {
+  e.preventDefault();
+  initAudio();
+  shakeBtn.setPointerCapture(e.pointerId);
+  shakeBtn.classList.add("pressed");
+  autoShake = true;
+});
+["pointerup", "pointercancel", "lostpointercapture"].forEach(ev =>
+  shakeBtn.addEventListener(ev, () => { autoShake = false; shakeBtn.classList.remove("pressed"); })
+);
+$("btnOpen").addEventListener("click", () => { initAudio(); pop(); });
+$("btnNew").addEventListener("click", () => { initAudio(); newBottle(); });
+$("btnSound").addEventListener("click", toggleSound);
+document.querySelectorAll("#drinkRow button").forEach(b => b.addEventListener("click", () => setDrink(b.dataset.drink)));
+
+function setDrink(k) {
+  drinkKey = k;
+  drink = DRINKS[k];
+  $("drinkBadge").textContent = drink.name;
+  document.documentElement.style.setProperty("--accent", drink.accent);
+  document.querySelectorAll("#drinkRow button").forEach(b => b.classList.toggle("active", b.dataset.drink === k));
+  newBottle(true);
+}
+
+function newBottle(silent) {
+  popped = false;
+  pressure = 0;
+  popAt = rand(0.88, 1);
+  erupt = 0;
+  liquid = 1;
+  foamOverflow = 3;
+  cap = null;
+  bubbles = [];
+  foam = [];
+  spray = [];
+  rings = [];
+  popText = null;
+  dcc.clearRect(0, 0, W, H);
+  bottle.x = rest.x; bottle.y = rest.y - 260;
+  bottle.vx = bottle.vy = 0; bottle.a = 0; bottle.va = 0;
+  onTable = false;
+  if (!silent && canPlay()) noise(W / 2, 0, 0.25, "lowpass", 1500, 0.7, 0.08, 300);
+}
+
+// ===================================
+// UPDATE
+// ===================================
+
+function update(dt) {
+  const t = performance.now() / 1000;
+
+  // ---- where does the bottle want to be? ----
+  if (autoShake) {
+    autoAmp = Math.min(95, autoAmp + (25 + autoAmp * 1.3) * dt);   // progressive
+    autoPhase += (5 + autoAmp / 12) * dt * Math.PI * 2 / 3;
+    target = {
+      x: rest.x + Math.sin(autoPhase) * autoAmp,
+      y: rest.y - 70 + Math.sin(autoPhase * 2) * autoAmp * 0.35
+    };
+  } else {
+    autoAmp = Math.max(0, autoAmp - 200 * dt);
+    if (!grabbed) target = { ...rest };
+  }
+
+  // clamp target inside the room
+  target.x = clamp(target.x, 50, W - 50);
+  target.y = clamp(target.y, HALF_H + 10, rest.y);
+
+  // ---- bottle physics ----
+  const held = grabbed || autoShake;
+  if (held) {
+    bottle.vx += (SPRING_K * (target.x - bottle.x) - SPRING_D * bottle.vx) * dt;
+    bottle.vy += (SPRING_K * (target.y - bottle.y) - SPRING_D * bottle.vy) * dt;
+    onTable = false;
+  } else if (!onTable) {
+    // fall back to the table and slide to the middle
+    bottle.vy += G * dt;
+    bottle.vx += (rest.x - bottle.x) * 4 * dt - bottle.vx * 3 * dt;
+  }
+  bottle.x += bottle.vx * dt;
+  bottle.y += bottle.vy * dt;
+
+  if (bottle.y >= rest.y && !held) {
+    if (!onTable) {
+      const v = Math.abs(bottle.vy);
+      if (v > 120) {
+        sndThunk(bottle.x, v);
+        if (!popped) pressure = clamp(pressure + v / 9000 * drink.build, 0, 1);
+      }
+      if (v > 200) { bottle.vy = -v * 0.25; }
+      else { onTable = true; bottle.vy = 0; }
+    }
+    bottle.y = rest.y;
+  }
+  if (onTable && !held) {
+    bottle.vx += (rest.x - bottle.x) * 3 * dt - bottle.vx * 5 * dt;
+    bottle.vy = 0;
+  }
+  bottle.x = clamp(bottle.x, 40, W - 40);
+  bottle.y = Math.min(bottle.y, rest.y);
+
+  // tilt follows horizontal motion
+  const targetA = clamp(bottle.vx * 0.0011, -0.75, 0.75);
+  bottle.va += ((targetA - bottle.a) * 60 - bottle.va * 9) * dt;
+  bottle.a += bottle.va * dt;
+  if (onTable && !held) bottle.a *= 1 - 6 * dt;
+
+  // ---- shake energy → pressure ----
+  const ax = (bottle.vx - prevV.x) / dt, ay = (bottle.vy - prevV.y) / dt;
+  prevV = { x: bottle.vx, y: bottle.vy };
+  const acc = onTable && !held ? 0 : len(ax, ay);
+  const instant = clamp(acc / 9000, 0, 1);
+  shakeLevel += (instant - shakeLevel) * Math.min(1, dt * 6);
+
+  if (!popped) {
+    pressure += Math.pow(shakeLevel, 1.3) * 0.32 * drink.build * dt;
+    pressure -= pressure * LEAK * dt;
+    pressure = clamp(pressure, 0, 1);
+    if (pressure >= popAt) pop();
+
+    // strain effects
+    if (pressure > 0.82) {
+      if (Math.random() < (pressure - 0.82) * 2) {
+        sndCreak(bottle.x);
+        const tip = toWorld(0, -HALF_H);
+        const a = axis();
+        spawnSpray(tip.x + rand(-4, 4), tip.y, a.x * 120 + rand(-60, 60), a.y * 120 + rand(-40, 0));
+      }
+    }
+  }
+
+  // slosh follows acceleration
+  sloshV += (-clamp(ax / 4000, -1.5, 1.5) * 0.3 - slosh * 40 - sloshV * 5) * dt;
+  slosh = clamp(slosh + sloshV * dt * 10, -0.5, 0.5);
+
+  // ---- bubbles inside ----
+  const rate = popped ? erupt * 200 : 3 + pressure * 110 + shakeLevel * 150;
+  let n = rate * dt;
+  while (n > 0 && liquid > 0.02) {
+    if (Math.random() < n) {
+      bubbles.push({ x: rand(-drink.bodyHalf + 5, drink.bodyHalf - 5), y: HALF_H - rand(4, 50), r: rand(0.8, 2.6), vy: rand(40, 130), a: rand(0.35, 0.8), ph: rand(0, 6) });
+    }
+    n--;
+  }
+  const lvl = liquidLevel();
+  for (let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    b.y -= b.vy * dt * (1 + shakeLevel);
+    b.x += Math.sin(t * 6 + b.ph) * 10 * dt;
+    if (b.y < lvl - 2 || bubbles.length > 260) bubbles.splice(i, 1);
+  }
+
+  // ---- eruption ----
+  if (popped && erupt > 0.01 && liquid > 0) {
+    const tip = toWorld(0, -HALF_H - 2);
+    const a = axis();
+    const flow = (30 + erupt * 320) * dt;
+    let k = flow;
+    while (k > 0) {
+      if (Math.random() < k) {
+        const ang = Math.atan2(a.y, a.x) + rand(-0.12, 0.12) * (1.4 - erupt);
+        const sp = (120 + erupt * 950) * rand(0.85, 1.12);
+        const r = rand(4, 8);
+        spawnFoam(tip.x + rand(-3, 3), tip.y, Math.cos(ang) * sp + bottle.vx * 0.3, Math.sin(ang) * sp + bottle.vy * 0.3, r);
+        liquid = Math.max(0, liquid - 0.0011 * (r / 6) * (r / 6));
+        if (Math.random() < 0.3 * erupt) spawnSpray(tip.x, tip.y, Math.cos(ang + rand(-0.3, 0.3)) * sp * 1.1, Math.sin(ang + rand(-0.3, 0.3)) * sp * 1.1);
+      }
+      k--;
+    }
+    // shaking an open bottle keeps it going
+    erupt = Math.max(0, erupt * Math.exp(-dt * 0.75) - dt * 0.02 + shakeLevel * 0.6 * dt);
+    erupt = Math.min(erupt, 1);
+  } else if (popped) {
+    erupt = 0;
+  }
+
+  // foam overflowing the neck after the eruption
+  if (popped && erupt < 0.15 && liquid > 0.05 && Math.random() < 0.25 && foamOverflow > 0) {
+    const tip = toWorld(0, -HALF_H - 1);
+    spawnFoam(tip.x + rand(-6, 6), tip.y, rand(-30, 30), rand(-20, 10), rand(3, 6));
+    foamOverflow -= dt;
+  }
+
+  // ---- foam blobs ----
+  for (let i = foam.length - 1; i >= 0; i--) {
+    const f = foam[i];
+    f.vy += G * dt;
+    f.vx *= 1 - 0.4 * dt;
+    f.x += f.vx * dt;
+    f.y += f.vy * dt;
+    if (f.y < f.r) { f.y = f.r; f.vy = Math.abs(f.vy) * 0.2; }          // ceiling
+    if (f.x < f.r) { f.x = f.r; f.vx = Math.abs(f.vx) * 0.3; }
+    if (f.x > W - f.r) { f.x = W - f.r; f.vx = -Math.abs(f.vx) * 0.3; }
+    if (f.y >= TABLE - f.r * 0.4) {
+      puddle(f.x, TABLE);
+      if (f.vy > 300) {
+        sndSplat(f.x);
+        for (let s = 0; s < 2; s++) spawnSpray(f.x, TABLE - 2, rand(-120, 120), -rand(60, 200));
+      }
+      foam.splice(i, 1);
+    }
+  }
+
+  // ---- spray ----
+  for (let i = spray.length - 1; i >= 0; i--) {
+    const s = spray[i];
+    s.age += dt;
+    s.vy += G * dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    if (s.age > s.life || s.y > TABLE) spray.splice(i, 1);
+  }
+
+  // ---- flying cap ----
+  if (cap && !cap.rest) {
+    cap.vy += G * dt;
+    cap.x += cap.vx * dt;
+    cap.y += cap.vy * dt;
+    cap.rot += cap.vr * dt;
+    const e = drink.cap === "cork" ? 0.45 : 0.55;
+    if (cap.y < 10) { cap.y = 10; sndCapBounce(cap.x, Math.abs(cap.vy)); cap.vy = Math.abs(cap.vy) * e; cap.vr *= -0.7; }
+    if (cap.x < 10) { cap.x = 10; sndCapBounce(cap.x, Math.abs(cap.vx)); cap.vx = Math.abs(cap.vx) * e; }
+    if (cap.x > W - 10) { cap.x = W - 10; sndCapBounce(cap.x, Math.abs(cap.vx)); cap.vx = -Math.abs(cap.vx) * e; }
+    if (cap.y > TABLE - 8) {
+      cap.y = TABLE - 8;
+      if (Math.abs(cap.vy) > 90) sndCapBounce(cap.x, Math.abs(cap.vy));
+      cap.vy = -Math.abs(cap.vy) * e;
+      cap.vx *= 0.7;
+      cap.vr *= 0.6;
+      if (Math.abs(cap.vy) < 40) { cap.vy = 0; cap.rest = Math.abs(cap.vx) < 20; cap.vx *= 0.9; }
+    }
+  }
+
+  for (let i = rings.length - 1; i >= 0; i--) {
+    rings[i].age += dt;
+    if (rings[i].age > rings[i].life) rings.splice(i, 1);
+  }
+  if (popText) { popText.age += dt; if (popText.age > 1) popText = null; }
+  shakeT = Math.max(0, shakeT - dt);
+  flash = Math.max(0, flash - dt * 3);
+
+  updateLoops();
+}
+
+let foamOverflow = 3;
+
+// ===================================
+// RENDER
+// ===================================
+
+const sprite = document.createElement("canvas");
+sprite.width = sprite.height = 64;
+(function () {
+  const s = sprite.getContext("2d");
+  const g = s.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "rgba(255,255,255,1)");
+  g.addColorStop(0.5, "rgba(255,255,255,0.5)");
+  g.addColorStop(1, "rgba(255,255,255,0)");
+  s.fillStyle = g;
+  s.fillRect(0, 0, 64, 64);
+})();
+
+function renderFoam() {
+  if (!foam.length) return;
+  const fw = field.width, fh = field.height, S = FIELD_SCALE;
+  fctx.globalCompositeOperation = "source-over";
+  fctx.clearRect(0, 0, fw, fh);
+  fctx.globalCompositeOperation = "lighter";
+  for (const f of foam) {
+    const R = f.r * 2.3;
+    fctx.drawImage(sprite, (f.x - R) * S, (f.y - R) * S, 2 * R * S, 2 * R * S);
+  }
+
+  const src = fctx.getImageData(0, 0, fw, fh).data;
+  const dst = outImage.data;
+  const base = drink.foam, edge = drink.foamEdge;
+  const TH = 120, EDGE = 80, SOFT = 30;
+  for (let i = 0; i < src.length; i += 4) {
+    const a = src[i + 3];
+    if (a < TH - SOFT) { dst[i + 3] = 0; continue; }
+    // bright edges, creamier core
+    const e = a <= TH ? 0 : a >= TH + EDGE ? 1 : (a - TH) / EDGE;
+    dst[i] = edge[0] + (base[0] - edge[0]) * e;
+    dst[i + 1] = edge[1] + (base[1] - edge[1]) * e;
+    dst[i + 2] = edge[2] + (base[2] - edge[2]) * e;
+    dst[i + 3] = a >= TH ? 240 : 240 * (a - (TH - SOFT)) / SOFT;
+  }
+  octx.putImageData(outImage, 0, 0);
+  ctx.drawImage(out, 0, 0, W, H);
+}
+
+function render() {
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+  if (shakeT > 0) {
+    const k = Math.min(1, shakeT * 3);
+    ctx.translate(rand(-1, 1) * shakeAmp * k, rand(-1, 1) * shakeAmp * k);
+  }
+
+  ctx.drawImage(bgLayer, 0, 0, W, H);
+  ctx.drawImage(decal, 0, 0, W, H);
+
+  // bottle shadow on the table
+  const lift = clamp((rest.y - bottle.y) / 200, 0, 1);
+  ctx.fillStyle = `rgba(0,0,0,${0.35 * (1 - lift * 0.7)})`;
+  ctx.beginPath();
+  ctx.ellipse(bottle.x, TABLE + 3, 38 * (1 - lift * 0.4), 7 * (1 - lift * 0.4), 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  drawBottle();
+
+  // cap in flight / resting
+  if (cap) drawCap(cap.x, cap.y, cap.rot, 0);
+
+  renderFoam();
+
+  // spray streaks
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const s of spray) {
+    const k = 1 - s.age / s.life;
+    ctx.strokeStyle = `rgba(${drink.spray},${k * 0.9})`;
+    ctx.lineWidth = s.w;
+    ctx.beginPath();
+    ctx.moveTo(s.x, s.y);
+    ctx.lineTo(s.x - s.vx * 0.02, s.y - s.vy * 0.02);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // shockwave rings
+  for (const r of rings) {
+    const k = r.age / r.life;
+    ctx.strokeStyle = `rgba(255,255,255,${(1 - k) * 0.7})`;
+    ctx.lineWidth = r.w * (1 - k) + 1;
+    ctx.beginPath();
+    ctx.arc(r.x, r.y, r.r + (r.max - r.r) * (1 - Math.pow(1 - k, 3)), 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  if (popText) {
+    const k = popText.age;
+    const size = 18 + popText.big * 26 + k * 8;
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - k);
+    ctx.font = `800 ${size}px system-ui, Arial`;
+    ctx.textAlign = "center";
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "#0009";
+    ctx.strokeText(popText.text, popText.x, popText.y - k * 40);
+    ctx.fillStyle = drink.accent;
+    ctx.fillText(popText.text, popText.x, popText.y - k * 40);
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  if (flash > 0) {
+    ctx.fillStyle = `rgba(255,250,235,${flash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+function renderUI() {
+  const p = popped ? 0 : pressure;
+  $("pressure").textContent = Math.round(p * 100) + "%";
+  $("bar").style.width = p * 100 + "%";
+  $("bar").style.background = `hsl(${130 - p * 130}, 80%, 58%)`;
+  $("psiBadge").textContent = Math.round(p * drink.maxPsi) + " PSI";
+  $("shake").textContent = Math.round(shakeLevel * 100) + "%";
+  $("shakeBar").style.width = shakeLevel * 100 + "%";
+  $("liquid").textContent = Math.round(liquid * 100) + "%";
+  $("liquidBar").style.width = liquid * 100 + "%";
+
+  let s, c = drink.accent;
+  if (popped && erupt > 0.25) { s = "ERUPTING!"; c = "#ff6b6b"; }
+  else if (popped && liquid < 0.05) s = "EMPTY — PRESS R";
+  else if (popped) s = "OPEN — PRESS R FOR A NEW ONE";
+  else if (pressure > 0.82) { s = "ABOUT TO BLOW!"; c = "#ff6b6b"; }
+  else if (pressure > 0.5) { s = "PRESSURE BUILDING"; c = "#ffa94d"; }
+  else if (pressure > 0.15 || shakeLevel > 0.1) s = "FIZZING";
+  else { s = "CALM"; c = "#8ce99a"; }
+  const el = $("status");
+  if (el.textContent !== s) el.textContent = s;
+  el.style.color = c;
+}
+
+// ===================================
+// LOOP
+// ===================================
+
+let prev = performance.now();
+function frame(now) {
+  let dt = Math.min((now - prev) / 1000, 0.033);
+  prev = now;
+  let scale = 1;
+  if (slowT > 0) { slowT -= dt; scale = 0.35; }
+  update(dt * scale);
+  render();
+  renderUI();
+  requestAnimationFrame(frame);
+}
+
+resize();
+setDrink("champagne");
+requestAnimationFrame(frame);
+</script>
+<!-- back to index -->
+<style>
+.sims-back{position:fixed;top:12px;left:12px;z-index:2147483000;display:inline-flex;align-items:center;gap:6px;
+padding:6px 12px;border-radius:999px;font:500 13px/1 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+color:#e8edf5;text-decoration:none;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14);
+backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;transition:background .15s}
+.sims-back:hover{background:rgba(0,0,0,.7)}
+.sims-back:focus-visible{outline:2px solid #7cc4ff;outline-offset:2px}
+</style>
+<a class="sims-back" href="index.html">&larr; All sims</a>
+</body>
+</html>

@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sims</title>
+<meta name="description" content="A collection of interactive browser simulators.">
+<style>
+:root {
+  --bg: #0c1016;
+  --card: #131923;
+  --card-hover: #18202c;
+  --border: #232c3a;
+  --text: #e8edf5;
+  --muted: #8a97a8;
+  --accent: #7cc4ff;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top, #162030, var(--bg) 65%);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding: 56px 24px 64px; }
+header { margin-bottom: 36px; }
+h1 { margin: 0 0 8px; font-size: 32px; letter-spacing: .3px; }
+header p { margin: 0; color: var(--muted); font-size: 15px; }
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: inherit;
+  text-decoration: none;
+  transition: background .15s, border-color .15s, transform .15s;
+}
+.card:hover { background: var(--card-hover); border-color: #34445a; transform: translateY(-2px); }
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tag {
+  align-self: flex-start;
+  font-size: 11px;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+.card h2 { margin: 0; font-size: 18px; }
+.card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
+.card .go { margin-top: auto; padding-top: 6px; font-size: 13px; color: var(--accent); }
+footer { margin-top: 40px; color: var(--muted); font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover { transform: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Sims</h1>
+    <p>Interactive physics and effects simulators that run in your browser.</p>
+  </header>
+
+  <main class="grid">
+    <a class="card" href="3d-beating-heart.html">
+      <span class="tag">3D · Biology</span>
+      <h2>3D Beating Heart</h2>
+      <p>Rotate and zoom a beating heart, cut it open to see the four chambers and valves, and watch the blood flow.</p>
+      <span class="go">Open →</span>
+    </a>
+    <a class="card" href="effects-playground.html">
+      <span class="tag">Effects</span>
+      <h2>Effects Playground</h2>
+      <p>Click anywhere to fire confetti and other particle effects. Adjust the intensity, mix effects or run them on auto.</p>
+      <span class="go">Open →</span>
+    </a>
+    <a class="card" href="glass-crack-simulator.html">
+      <span class="tag">Impact</span>
+      <h2>Glass Crack Simulator</h2>
+      <p>Charge a strike with a stone, hammer or bullet, release it, and watch the pane crack.</p>
+      <span class="go">Open →</span>
+    </a>
+    <a class="card" href="liquid-splash-simulator.html">
+      <span class="tag">Fluids</span>
+      <h2>Liquid Splash Simulator</h2>
+      <p>Pressure-driven jets, droplet physics and a rippling pool. Open the valve, aim and drop blobs of liquid.</p>
+      <span class="go">Open →</span>
+    </a>
+    <a class="card" href="mechanical-flywheel-simulator.html">
+      <span class="tag">Mechanics</span>
+      <h2>Mechanical Flywheel Simulator</h2>
+      <p>Progressive acceleration, mechanical inertia and friction braking on a spinning flywheel.</p>
+      <span class="go">Open →</span>
+    </a>
+    <a class="card" href="pump-circuit-simulator.html">
+      <span class="tag">Electronics</span>
+      <h2>Pump Circuit Simulator</h2>
+      <p>Close the circuit, spin up the motor and pump a balloon full of air while you watch the voltage, current and pressure.</p>
+      <span class="go">Open →</span>
+    </a>
+    <a class="card" href="punching-bag-simulator.html">
+      <span class="tag">Impulse</span>
+      <h2>Punching Bag</h2>
+      <p>Fast, repeatable punches: jab, cross, uppercut and charged power punches that chain into combos.</p>
+      <span class="go">Open →</span>
+    </a>
+    <a class="card" href="rubber-band-slingshot.html">
+      <span class="tag">Elasticity</span>
+      <h2>Rubber Band Slingshot</h2>
+      <p>Stretch the band, let it snap, and watch what each type of ammo does when it hits the targets.</p>
+      <span class="go">Open →</span>
+    </a>
+    <a class="card" href="shake-pop-bottle-simulator.html">
+      <span class="tag">Pressure</span>
+      <h2>Shake &amp; Pop Bottle</h2>
+      <p>Shake a bottle of champagne or soda, build up the pressure, and stand back when it pops.</p>
+      <span class="go">Open →</span>
+    </a>
+    <a class="card" href="thermostat-simulator.html">
+      <span class="tag">Thermal</span>
+      <h2>Thermostat Simulator</h2>
+      <p>Progressive heating, thermal inertia and heat loss to the room, with an auto-hold mode and a 30-second temperature graph.</p>
+      <span class="go">Open →</span>
+    </a>
+  </main>
+
+  <footer>10 simulators</footer>
+</div>
+</body>
+</html>

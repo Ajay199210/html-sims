@@ -1,0 +1,1205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Glass Crack Simulator</title>
+<style>
+* { box-sizing: border-box; }
+
+:root {
+  --bg: #0b0f14;
+  --panel: #151c25;
+  --border: #2b3846;
+  --text: #e8edf5;
+  --muted: #8999ab;
+  --accent: #9fd8ff;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top, #141d27, var(--bg) 70%);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.container { width: 100%; max-width: 820px; padding: 24px; text-align: center; }
+
+h1 { font-size: 27px; margin: 0 0 6px; letter-spacing: .5px; }
+.subtitle { color: var(--muted); margin-bottom: 20px; font-size: 14px; }
+
+.stage {
+  position: relative;
+  height: 440px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  overflow: hidden;
+  cursor: none;
+  touch-action: none;
+  user-select: none;
+}
+
+#view { width: 100%; height: 100%; display: block; }
+
+.badge {
+  position: absolute;
+  top: 12px;
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  padding: 5px 10px;
+  border-radius: 20px;
+  border: 1px solid var(--border);
+  color: #c9d5e2;
+  background: #000a;
+  pointer-events: none;
+}
+.badge.left { left: 12px; }
+.badge.right { right: 12px; }
+
+.hint {
+  position: absolute;
+  bottom: 10px;
+  left: 0; right: 0;
+  font-size: 12px;
+  color: #ffffff80;
+  pointer-events: none;
+}
+
+.info {
+  margin-top: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px 18px;
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 18px;
+  text-align: left;
+  align-items: end;
+}
+
+.unit { color: var(--muted); font-size: 11px; letter-spacing: 2px; }
+.value { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
+
+.bar { margin-top: 10px; background: #26323f; height: 10px; border-radius: 20px; overflow: hidden; }
+.bar-fill { width: 0%; height: 100%; background: #9fd8ff; transition: width .12s, background .2s; }
+
+.status { margin-top: 10px; font-size: 13px; font-weight: 600; letter-spacing: 1px; color: var(--accent); }
+
+.controls {
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: #b6c3d2;
+  font-size: 13px;
+}
+
+.keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 12px; line-height: 2.1; text-align: left; }
+
+kbd {
+  background: #33424f;
+  color: #fff;
+  padding: 3px 8px;
+  border-radius: 5px;
+  border: 1px solid #536477;
+  margin-right: 6px;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.row { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
+.row .label { color: var(--muted); font-size: 11px; letter-spacing: 1.5px; align-self: center; margin-right: 4px; }
+
+button {
+  background: #22303f;
+  border: 1px solid #4b5f74;
+  color: #fff;
+  padding: 9px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+  user-select: none;
+}
+button:hover { background: #2e4054; }
+button:active { background: #3b5269; }
+button.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+@media (max-width: 640px) {
+  .info { grid-template-columns: 1fr 1fr; }
+  .info > :first-child { grid-column: 1 / -1; }
+  .keys { grid-template-columns: 1fr 1fr; }
+  .stage { height: 380px; }
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+  <h1>Glass Crack Simulator</h1>
+  <div class="subtitle">Charge a strike, release, and watch the pane crack instantly</div>
+
+  <div class="stage" id="stage">
+    <canvas id="view"></canvas>
+    <div class="badge left" id="toolBadge">STONE</div>
+    <div class="badge right" id="paneBadge">PANE #1</div>
+    <div class="hint" id="hint">Press and hold on the glass to charge, release to strike</div>
+  </div>
+
+  <div class="info">
+    <div>
+      <div class="unit">GLASS DAMAGE</div>
+      <div class="value" id="damage">0%</div>
+      <div class="bar"><div class="bar-fill" id="damageBar"></div></div>
+      <div class="status" id="status" aria-live="polite">INTACT</div>
+    </div>
+    <div>
+      <div class="unit">LAST STRIKE</div>
+      <div class="value" id="force">—</div>
+    </div>
+    <div>
+      <div class="unit">HITS</div>
+      <div class="value" id="hits">0</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="keys">
+      <div><kbd>HOLD</kbd>Mouse / touch to charge</div>
+      <div><kbd>← ↑ ↓ →</kbd>Move target</div>
+      <div><kbd>SPACE</kbd>Hold to charge, release</div>
+      <div><kbd>1 2 3</kbd>Stone / Hammer / Bullet</div>
+      <div><kbd>R</kbd>New pane</div>
+      <div><kbd>M</kbd>Sound on / off</div>
+    </div>
+
+    <div class="row" id="toolRow">
+      <span class="label">TOOL</span>
+      <button data-tool="stone">1 · Stone</button>
+      <button data-tool="hammer">2 · Hammer</button>
+      <button data-tool="bullet">3 · Bullet</button>
+    </div>
+
+    <div class="row">
+      <button id="btnPane">New pane</button>
+      <button id="btnSound">Sound: on</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ===================================
+// GLASS CRACK SIMULATOR
+// ===================================
+
+const $ = id => document.getElementById(id);
+const stage = $("stage");
+const view = $("view");
+const ctx = view.getContext("2d");
+
+// Pre-rendered layers
+const bgLayer = document.createElement("canvas");     // city view behind the glass
+const glassLayer = document.createElement("canvas");  // reflections on the glass
+const crackLayer = document.createElement("canvas");  // all cracks, baked
+const frameLayer = document.createElement("canvas");  // wall + window frame
+const bgc = bgLayer.getContext("2d");
+const glc = glassLayer.getContext("2d");
+const crc = crackLayer.getContext("2d");
+const frc = frameLayer.getContext("2d");
+
+let W = 0, H = 0, DPR = 1;
+let pane = { x: 0, y: 0, w: 0, h: 0 };
+
+// ---------- TOOLS ----------
+const TOOLS = {
+  stone:  { name: "STONE",  radials: [8, 12],  lenMul: 1.0,  rings: [2, 3], damage: 0.55, crush: 1.0, charge: true },
+  hammer: { name: "HAMMER", radials: [12, 18], lenMul: 0.8,  rings: [3, 5], damage: 0.8,  crush: 1.6, charge: true },
+  bullet: { name: "BULLET", radials: [14, 24], lenMul: 1.15, rings: [1, 2], damage: 0.35, crush: 0,   charge: false }
+};
+let toolKey = "stone";
+let tool = TOOLS.stone;
+
+// ---------- CHARGE (progressive, like the flywheel) ----------
+const baseCharge = 0.5;
+const chargeGrowth = 1.6;
+const tapPower = 0.15;
+
+// ---------- STATE ----------
+let charging = false;
+let power = 0;
+let aimX = 0, aimY = 0;
+let damage = 0;
+let hits = 0;
+let paneNo = 1;
+let shattered = false;
+let lastForce = null;
+
+let segments = [];          // every crack segment, for redraws
+let flashSegs = [];         // segments from the latest hit, glowing
+let flashAge = 0;
+let burst = null;           // impact burst {x,y,p,age}
+let screenFlash = 0;
+let shakeT = 0, shakeAmp = 0;
+let chips = [];
+let shards = [];
+let paneAnim = 1;           // 0→1 slide-in of a new pane
+
+let grid = null, gridW = 0, gridH = 0;
+const CELL = 5;
+let hitId = 0;
+
+const keys = {};
+
+// ---------- HELPERS ----------
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+const randInt = (a, b) => Math.floor(rand(a, b + 1));
+const inPane = (x, y) => x >= pane.x && x <= pane.x + pane.w && y >= pane.y && y <= pane.y + pane.h;
+
+// ===================================
+// SOUND (Web Audio, generated live)
+// ===================================
+
+let audio = null;
+let soundOn = true;
+
+function initAudio() {
+  if (audio) { if (audio.ac.state === "suspended") audio.ac.resume(); return; }
+  try {
+    const ac = new (window.AudioContext || window.webkitAudioContext)();
+    const master = ac.createGain();
+    master.gain.value = 0.8;
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    master.connect(comp);
+    comp.connect(ac.destination);
+
+    const buf = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+
+    // charging hum: looped filtered noise
+    const src = ac.createBufferSource();
+    src.buffer = buf; src.loop = true;
+    const f = ac.createBiquadFilter();
+    f.type = "bandpass"; f.Q.value = 3; f.frequency.value = 300;
+    const g = ac.createGain(); g.gain.value = 0;
+    src.connect(f); f.connect(g); g.connect(master);
+    src.start();
+
+    audio = { ac, master, buf, charge: { f, g } };
+  } catch (e) {
+    audio = null;
+    $("btnSound").textContent = "Sound unavailable";
+  }
+}
+
+const canPlay = () => audio && soundOn;
+const panFor = x => clamp((x / W) * 2 - 1, -0.85, 0.85);
+
+function noise(x, at, dur, type, freq, q, vol, sweepTo) {
+  const { ac, master, buf } = audio;
+  const t = ac.currentTime + at;
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  const f = ac.createBiquadFilter();
+  f.type = type; f.Q.value = q;
+  f.frequency.setValueAtTime(freq, t);
+  if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const p = ac.createStereoPanner();
+  p.pan.value = panFor(x);
+  src.connect(f); f.connect(g); g.connect(p); p.connect(master);
+  src.start(t, Math.random() * 1.5, dur + 0.05);
+}
+
+function tone(x, at, type, from, to, dur, vol) {
+  const { ac, master } = audio;
+  const t = ac.currentTime + at;
+  const o = ac.createOscillator();
+  o.type = type;
+  o.frequency.setValueAtTime(from, t);
+  o.frequency.exponentialRampToValueAtTime(to, t + dur);
+  const g = ac.createGain();
+  g.gain.setValueAtTime(0.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const p = ac.createStereoPanner();
+  p.pan.value = panFor(x);
+  o.connect(g); g.connect(p); p.connect(master);
+  o.start(t);
+  o.stop(t + dur + 0.02);
+}
+
+function sndCrack(x, p) {
+  if (!canPlay()) return;
+  // the snap
+  noise(x, 0, 0.015 + p * 0.025, "highpass", 1800, 0.7, 0.5 + p * 0.45);
+  tone(x, 0, "triangle", rand(3500, 5000), 700, 0.05, 0.22 + p * 0.15);
+
+  // glass ringing
+  const n = 3 + Math.floor(p * 5);
+  for (let i = 0; i < n; i++) {
+    const f = rand(2200, 6800);
+    tone(x, rand(0, 0.025), "sine", f, f * 0.985, rand(0.25, 0.9), rand(0.025, 0.06));
+  }
+
+  // body of the impact
+  if (toolKey === "stone") {
+    tone(x, 0, "sine", 170, 50, 0.16, 0.25 + p * 0.25);
+  } else if (toolKey === "hammer") {
+    tone(x, 0, "sine", 130, 40, 0.22, 0.4 + p * 0.3);
+    noise(x, 0, 0.12, "lowpass", 500, 0.7, 0.35);
+  } else {
+    noise(x, 0, 0.06, "bandpass", 3200, 1.2, 0.6);   // supersonic crack
+    tone(x, 0, "square", 1800, 300, 0.03, 0.08);
+  }
+
+  // propagating micro-cracks
+  const m = 2 + Math.floor(p * 6);
+  for (let i = 0; i < m; i++) noise(x + rand(-80, 80), rand(0.01, 0.12), 0.008, "highpass", 4000, 0.7, rand(0.08, 0.2));
+}
+
+function sndShatter(x, p) {
+  if (!canPlay()) return;
+  noise(x, 0, 0.9, "bandpass", 6000, 0.6, 0.7, 1400);
+  noise(x, 0, 0.35, "lowpass", 700, 0.7, 0.45);
+  tone(x, 0, "sine", 110, 35, 0.3, 0.35);
+
+  // falling, tinkling shards
+  const n = 40 + Math.floor(p * 25);
+  for (let i = 0; i < n; i++) {
+    const at = Math.pow(Math.random(), 1.6) * 1.7;
+    const f = rand(2400, 8500);
+    tone(rand(0, W), at, "sine", f, f * rand(0.97, 1), rand(0.04, 0.2), rand(0.015, 0.055));
+    if (Math.random() < 0.35) noise(rand(0, W), at, 0.02, "highpass", 5000, 0.7, rand(0.04, 0.12));
+  }
+}
+
+function sndPane() {
+  if (!canPlay()) return;
+  noise(W / 2, 0, 0.35, "lowpass", 2500, 0.6, 0.12, 300);
+  tone(W / 2, 0.32, "sine", 220, 90, 0.12, 0.2);
+  const f = rand(2500, 4000);
+  tone(W / 2, 0.33, "sine", f, f, 0.5, 0.02);
+}
+
+function sndMiss() {
+  if (!canPlay()) return;
+  noise(aimX, 0, 0.2, "bandpass", 900, 1.5, 0.12, 300);
+}
+
+function updateChargeSound() {
+  if (!audio) return;
+  const t = audio.ac.currentTime;
+  const c = audio.charge;
+  const on = soundOn && charging;
+  c.f.frequency.setTargetAtTime(250 + power * 1600, t, 0.04);
+  c.g.gain.setTargetAtTime(on ? 0.02 + power * 0.1 : 0, t, on ? 0.04 : 0.015);
+}
+
+function toggleSound() {
+  initAudio();
+  if (!audio) return;
+  soundOn = !soundOn;
+  $("btnSound").textContent = "Sound: " + (soundOn ? "on" : "off");
+}
+
+// ===================================
+// LAYOUT & STATIC LAYERS
+// ===================================
+
+function sizeLayer(c) {
+  c.width = Math.round(W * DPR);
+  c.height = Math.round(H * DPR);
+  const g = c.getContext("2d");
+  g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  return g;
+}
+
+function resize() {
+  DPR = window.devicePixelRatio || 1;
+  W = stage.clientWidth;
+  H = stage.clientHeight;
+  view.width = Math.round(W * DPR);
+  view.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  const m = Math.max(36, Math.min(W, H) * 0.09);
+  pane = { x: m, y: m * 0.8, w: W - m * 2, h: H - m * 1.6 };
+
+  [bgLayer, glassLayer, crackLayer, frameLayer].forEach(sizeLayer);
+
+  gridW = Math.ceil(W / CELL);
+  gridH = Math.ceil(H / CELL);
+  grid = new Uint16Array(gridW * gridH);
+
+  if (!aimX) { aimX = W / 2; aimY = H / 2; }
+
+  drawCity();
+  drawGlass();
+  drawFrame();
+  rebuildCracks();
+}
+window.addEventListener("resize", resize);
+
+function drawCity() {
+  const g = bgc;
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#0b1530");
+  sky.addColorStop(0.6, "#22264a");
+  sky.addColorStop(1, "#3a2a45");
+  g.fillStyle = sky;
+  g.fillRect(0, 0, W, H);
+
+  // stars
+  for (let i = 0; i < 80; i++) {
+    g.fillStyle = `rgba(255,255,255,${rand(0.2, 0.8)})`;
+    g.fillRect(rand(0, W), rand(0, H * 0.5), 1.2, 1.2);
+  }
+
+  // moon
+  const mx = W * 0.78, my = H * 0.24;
+  const moon = g.createRadialGradient(mx, my, 2, mx, my, 60);
+  moon.addColorStop(0, "#fffbe8");
+  moon.addColorStop(0.35, "#f4ecc8");
+  moon.addColorStop(0.4, "#f4ecc855");
+  moon.addColorStop(1, "#f4ecc800");
+  g.fillStyle = moon;
+  g.beginPath(); g.arc(mx, my, 60, 0, Math.PI * 2); g.fill();
+
+  // skyline, two depths
+  [[0.55, "#151a33", 0.25], [0.68, "#0d1022", 0.5]].forEach(([base, color, lit]) => {
+    let x = 0;
+    while (x < W) {
+      const bw = rand(30, 80);
+      const bh = rand(H * 0.12, H * (1 - base) + H * 0.25);
+      const top = H - bh - (H * (1 - base) * 0.2);
+      g.fillStyle = color;
+      g.fillRect(x, top, bw, H - top);
+      for (let wy = top + 8; wy < H - 10; wy += 12) {
+        for (let wx = x + 5; wx < x + bw - 6; wx += 9) {
+          if (Math.random() < lit * 0.5) {
+            g.fillStyle = `rgba(255,${randInt(190, 230)},${randInt(110, 170)},${rand(0.5, 0.95)})`;
+            g.fillRect(wx, wy, 4, 5);
+          }
+        }
+      }
+      x += bw + rand(0, 6);
+    }
+  });
+}
+
+function drawGlass() {
+  const g = glc;
+  g.clearRect(0, 0, W, H);
+  g.save();
+  g.beginPath();
+  g.rect(pane.x, pane.y, pane.w, pane.h);
+  g.clip();
+
+  g.fillStyle = "rgba(170,210,240,0.06)";
+  g.fillRect(pane.x, pane.y, pane.w, pane.h);
+
+  // diagonal reflection streaks
+  g.translate(pane.x, pane.y);
+  g.rotate(-0.5);
+  [[0.15, 70, 0.07], [0.32, 22, 0.05], [0.62, 110, 0.04], [0.8, 16, 0.06]].forEach(([pos, w, a]) => {
+    const x = pos * (pane.w + pane.h) - pane.h * 0.4;
+    const gr = g.createLinearGradient(x, 0, x + w, 0);
+    gr.addColorStop(0, "rgba(255,255,255,0)");
+    gr.addColorStop(0.5, `rgba(255,255,255,${a})`);
+    gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr;
+    g.fillRect(x, -pane.h, w, pane.h * 4);
+  });
+  g.restore();
+}
+
+function drawFrame() {
+  const g = frc;
+  g.clearRect(0, 0, W, H);
+
+  // wall
+  const wall = g.createLinearGradient(0, 0, 0, H);
+  wall.addColorStop(0, "#2a2f36");
+  wall.addColorStop(1, "#1b1f24");
+  g.fillStyle = wall;
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = "#ffffff06";
+  for (let y = 0; y < H; y += 18) g.fillRect(0, y, W, 1);
+
+  // cut the window out
+  g.clearRect(pane.x, pane.y, pane.w, pane.h);
+
+  // frame
+  const fw = 14;
+  g.lineWidth = fw;
+  const fr = g.createLinearGradient(pane.x, pane.y, pane.x + pane.w, pane.y + pane.h);
+  fr.addColorStop(0, "#c8d0d8");
+  fr.addColorStop(0.5, "#6b7682");
+  fr.addColorStop(1, "#3a424b");
+  g.strokeStyle = fr;
+  g.strokeRect(pane.x - fw / 2, pane.y - fw / 2, pane.w + fw, pane.h + fw);
+  g.lineWidth = 2;
+  g.strokeStyle = "#0008";
+  g.strokeRect(pane.x, pane.y, pane.w, pane.h);
+
+  // sill
+  g.fillStyle = "#596370";
+  g.fillRect(pane.x - fw - 10, pane.y + pane.h + fw - 2, pane.w + fw * 2 + 20, 10);
+}
+
+// ===================================
+// CRACK GENERATION
+// ===================================
+
+function gridGet(x, y) {
+  const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
+  if (gx < 0 || gy < 0 || gx >= gridW || gy >= gridH) return 0;
+  return grid[gy * gridW + gx];
+}
+function gridMark(x1, y1, x2, y2, id) {
+  const d = Math.hypot(x2 - x1, y2 - y1);
+  const n = Math.max(1, Math.ceil(d / 3));
+  for (let i = 0; i <= n; i++) {
+    const x = x1 + (x2 - x1) * i / n, y = y1 + (y2 - y1) * i / n;
+    const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
+    if (gx >= 0 && gy >= 0 && gx < gridW && gy < gridH) grid[gy * gridW + gx] = id;
+  }
+}
+
+function addSeg(x1, y1, x2, y2, w, out) {
+  const s = { x1, y1, x2, y2, w };
+  segments.push(s);
+  out.push(s);
+  gridMark(x1, y1, x2, y2, hitId);
+}
+
+// Clip a point step to the pane edge; returns [x, y, hitEdge]
+function clipToPane(x0, y0, x1, y1) {
+  if (inPane(x1, y1)) return [x1, y1, false];
+  let t = 1;
+  const dx = x1 - x0, dy = y1 - y0;
+  if (x1 < pane.x) t = Math.min(t, (pane.x - x0) / dx);
+  if (x1 > pane.x + pane.w) t = Math.min(t, (pane.x + pane.w - x0) / dx);
+  if (y1 < pane.y) t = Math.min(t, (pane.y - y0) / dy);
+  if (y1 > pane.y + pane.h) t = Math.min(t, (pane.y + pane.h - y0) / dy);
+  return [x0 + dx * t, y0 + dy * t, true];
+}
+
+function growCrack(x, y, ang, len, w0, out, allowBranch) {
+  const pts = [{ x, y, d: 0 }];
+  let d = 0;
+  while (d < len) {
+    const step = rand(7, 16);
+    ang += rand(-0.22, 0.22);
+    let nx = x + Math.cos(ang) * step;
+    let ny = y + Math.sin(ang) * step;
+    let edge;
+    [nx, ny, edge] = clipToPane(x, y, nx, ny);
+
+    // real cracks stop when they run into an older crack
+    const other = gridGet(nx, ny);
+    const blocked = other && other !== hitId && d > 15;
+
+    const w = Math.max(0.5, w0 * (1 - (d / len) * 0.7));
+    addSeg(x, y, nx, ny, w, out);
+    d += step;
+    x = nx; y = ny;
+    pts.push({ x, y, d });
+    if (edge || blocked) break;
+
+    if (allowBranch && Math.random() < 0.09 && d > 25) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      growCrack(x, y, ang + side * rand(0.4, 0.85), rand(20, 80) * (1 - d / len + 0.3), w * 0.7, out, false);
+    }
+  }
+  return pts;
+}
+
+function pointAt(pts, r) {
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i].d >= r) {
+      const a = pts[i - 1], b = pts[i];
+      const t = (r - a.d) / (b.d - a.d || 1);
+      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    }
+  }
+  return null;
+}
+
+function createCrack(cx, cy, p) {
+  hitId++;
+  const out = [];
+  const crush = [];
+
+  const n = randInt(tool.radials[0], tool.radials[1]) + Math.floor(p * 4);
+  const baseLen = (70 + p * 360) * tool.lenMul;
+  const radials = [];
+  const offset = rand(0, Math.PI * 2);
+
+  for (let i = 0; i < n; i++) {
+    const ang = offset + (i / n) * Math.PI * 2 + rand(-0.18, 0.18);
+    const len = baseLen * rand(0.55, 1.2);
+    radials.push(growCrack(cx, cy, ang, len, 1.3 + p * 0.9, out, true));
+  }
+
+  // concentric rings (spider web)
+  const rings = randInt(tool.rings[0], tool.rings[1]);
+  for (let j = 0; j < rings; j++) {
+    const r = baseLen * rand(0.12, 0.6) * ((j + 1) / rings);
+    for (let i = 0; i < n; i++) {
+      if (Math.random() > 0.78) continue;
+      const a = pointAt(radials[i], r * rand(0.9, 1.1));
+      const b = pointAt(radials[(i + 1) % n], r * rand(0.9, 1.1));
+      if (!a || !b) continue;
+      // slightly sagging toward the impact, with a jagged midpoint
+      const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+      const sx = mx + (cx - mx) * rand(0.03, 0.1) + rand(-2, 2);
+      const sy = my + (cy - my) * rand(0.03, 0.1) + rand(-2, 2);
+      addSeg(a.x, a.y, sx, sy, 0.8, out);
+      addSeg(sx, sy, b.x, b.y, 0.8, out);
+    }
+  }
+
+  // crushed centre
+  const cr = tool.crush ? (4 + p * 12) * tool.crush : 0;
+  if (cr) {
+    for (let i = 0; i < 14 + p * 16; i++) {
+      const a = rand(0, Math.PI * 2), r1 = rand(0, cr), r2 = r1 + rand(3, cr);
+      const b = a + rand(-0.6, 0.6);
+      addSeg(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1, cx + Math.cos(b) * r2, cy + Math.sin(b) * r2, 0.6, out);
+    }
+  }
+
+  const mark = { kind: toolKey === "bullet" ? "hole" : "crush", x: cx, y: cy, r: toolKey === "bullet" ? 4 + p * 2 : cr };
+  segments.push({ mark });
+  drawSegments(out);
+  drawMark(mark);
+  return out;
+}
+
+function drawSegments(list) {
+  const g = crc;
+  g.lineCap = "round";
+  // shadow pass for depth
+  g.strokeStyle = "rgba(0,0,0,0.35)";
+  for (const s of list) {
+    if (s.mark) continue;
+    g.lineWidth = s.w + 1.2;
+    g.beginPath(); g.moveTo(s.x1 + 0.8, s.y1 + 0.8); g.lineTo(s.x2 + 0.8, s.y2 + 0.8); g.stroke();
+  }
+  // bright fracture lines
+  g.strokeStyle = "rgba(232,244,255,0.88)";
+  for (const s of list) {
+    if (s.mark) continue;
+    g.lineWidth = s.w;
+    g.beginPath(); g.moveTo(s.x1, s.y1); g.lineTo(s.x2, s.y2); g.stroke();
+  }
+}
+
+function drawMark(m) {
+  const g = crc;
+  if (m.kind === "hole") {
+    const frost = g.createRadialGradient(m.x, m.y, m.r, m.x, m.y, m.r * 4);
+    frost.addColorStop(0, "rgba(255,255,255,0.55)");
+    frost.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = frost;
+    g.beginPath(); g.arc(m.x, m.y, m.r * 4, 0, Math.PI * 2); g.fill();
+    g.fillStyle = "rgba(5,8,12,0.85)";
+    g.beginPath(); g.arc(m.x, m.y, m.r, 0, Math.PI * 2); g.fill();
+    g.strokeStyle = "rgba(255,255,255,0.8)";
+    g.lineWidth = 1.2;
+    g.stroke();
+  } else if (m.r > 0) {
+    const crush = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r * 1.3);
+    crush.addColorStop(0, "rgba(255,255,255,0.75)");
+    crush.addColorStop(0.6, "rgba(220,235,250,0.35)");
+    crush.addColorStop(1, "rgba(220,235,250,0)");
+    g.fillStyle = crush;
+    g.beginPath(); g.arc(m.x, m.y, m.r * 1.3, 0, Math.PI * 2); g.fill();
+  }
+}
+
+function rebuildCracks() {
+  crc.clearRect(0, 0, W, H);
+  grid.fill(0);
+  if (shattered) return;
+  drawSegments(segments);
+  segments.forEach(s => s.mark && drawMark(s.mark));
+}
+
+// ===================================
+// SHATTER
+// ===================================
+
+function clipPoly(poly) {
+  const edges = [
+    p => p.x >= pane.x, p => p.x <= pane.x + pane.w,
+    p => p.y >= pane.y, p => p.y <= pane.y + pane.h
+  ];
+  const inter = [
+    (a, b) => { const t = (pane.x - a.x) / (b.x - a.x); return { x: pane.x, y: a.y + (b.y - a.y) * t }; },
+    (a, b) => { const t = (pane.x + pane.w - a.x) / (b.x - a.x); return { x: pane.x + pane.w, y: a.y + (b.y - a.y) * t }; },
+    (a, b) => { const t = (pane.y - a.y) / (b.y - a.y); return { x: a.x + (b.x - a.x) * t, y: pane.y }; },
+    (a, b) => { const t = (pane.y + pane.h - a.y) / (b.y - a.y); return { x: a.x + (b.x - a.x) * t, y: pane.y + pane.h }; }
+  ];
+  let outp = poly;
+  for (let e = 0; e < 4; e++) {
+    const inp = outp; outp = [];
+    for (let i = 0; i < inp.length; i++) {
+      const a = inp[i], b = inp[(i + 1) % inp.length];
+      const ai = edges[e](a), bi = edges[e](b);
+      if (ai) outp.push(a);
+      if (ai !== bi) outp.push(inter[e](a, b));
+    }
+    if (!outp.length) return outp;
+  }
+  return outp;
+}
+
+function makeShard(poly, cx, cy, p, maxR) {
+  let sx = 0, sy = 0;
+  poly.forEach(q => { sx += q.x; sy += q.y; });
+  sx /= poly.length; sy /= poly.length;
+
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i], b = poly[(i + 1) % poly.length];
+    area += a.x * b.y - b.x * a.y;
+  }
+  if (Math.abs(area) < 8) return;
+
+  const dx = sx - cx, dy = sy - cy;
+  const dist = Math.hypot(dx, dy) || 1;
+  const near = 1 - dist / maxR;
+  const sp = 60 + p * 420 * Math.max(0, near) + rand(0, 60);
+
+  const touchesEdge = poly.some(q =>
+    Math.abs(q.x - pane.x) < 1 || Math.abs(q.x - pane.x - pane.w) < 1 ||
+    Math.abs(q.y - pane.y) < 1 || Math.abs(q.y - pane.y - pane.h) < 1);
+
+  shards.push({
+    pts: poly.map(q => ({ x: q.x - sx, y: q.y - sy })),
+    x: sx, y: sy,
+    vx: (dx / dist) * sp + rand(-30, 30),
+    vy: (dy / dist) * sp * 0.6 - rand(0, 120),
+    rot: 0,
+    vr: rand(-4, 4) * (0.3 + near),
+    scale: 1,
+    vs: rand(0.05, 0.4) * (0.4 + near),
+    delay: dist / 1600,                 // breaks outward like a wave
+    stuck: touchesEdge && Math.random() < 0.3,
+    glint: rand(0, 1)
+  });
+}
+
+function shatter(cx, cy, p) {
+  shattered = true;
+  const corners = [[pane.x, pane.y], [pane.x + pane.w, pane.y], [pane.x, pane.y + pane.h], [pane.x + pane.w, pane.y + pane.h]];
+  const maxR = Math.max(...corners.map(([x, y]) => Math.hypot(x - cx, y - cy))) * 1.05;
+
+  const K = 7, S = 16;
+  const V = [];
+  for (let k = 0; k <= K; k++) {
+    const row = [];
+    const base = maxR * Math.pow(k / K, 1.35);
+    for (let s = 0; s < S; s++) {
+      const a = (s / S) * Math.PI * 2 + (k ? rand(-0.12, 0.12) : 0);
+      const r = k === K ? maxR : base * (k ? rand(0.88, 1.12) : 0);
+      row.push({ x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r });
+    }
+    V.push(row);
+  }
+
+  for (let k = 0; k < K; k++) {
+    for (let s = 0; s < S; s++) {
+      const a = V[k][s], b = V[k][(s + 1) % S], c = V[k + 1][(s + 1) % S], d = V[k + 1][s];
+      const polys = k > 1 && Math.random() < 0.5 ? [[a, b, c], [a, c, d]] : [[a, b, c, d]];
+      polys.forEach(poly => {
+        const clipped = clipPoly(poly);
+        if (clipped.length >= 3) makeShard(clipped, cx, cy, p, maxR);
+      });
+    }
+  }
+
+  segments = [];
+  crc.clearRect(0, 0, W, H);
+  sndShatter(cx, p);
+}
+
+// ===================================
+// STRIKE
+// ===================================
+
+function strike(x, y, p) {
+  if (shattered || paneAnim < 1) { sndMiss(); return; }
+  if (!inPane(x, y)) { sndMiss(); return; }
+
+  hits++;
+  lastForce = p;
+  const crackOut = createCrack(x, y, p);
+  flashSegs = crackOut;
+  flashAge = 0;
+  burst = { x, y, p, age: 0 };
+  screenFlash = 0.15 + p * 0.3;
+  shakeT = 0.22 + p * 0.25;
+  shakeAmp = (toolKey === "hammer" ? 6 : 3) + p * 12;
+
+  // glass chips flying toward the viewer
+  const nChips = Math.floor(6 + p * 30);
+  for (let i = 0; i < nChips; i++) {
+    const a = rand(0, Math.PI * 2), sp = rand(60, 260) * (0.5 + p);
+    chips.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 80, s: rand(1.5, 4), vs: rand(2, 6), rot: rand(0, 6), vr: rand(-12, 12), age: 0, life: rand(0.35, 0.8) });
+  }
+
+  sndCrack(x, p);
+
+  damage += tool.damage * (0.3 + p * 0.8);
+  if (damage >= 1 || (toolKey === "hammer" && p > 0.97)) {
+    damage = 1;
+    shatter(x, y, p);
+  }
+}
+
+function beginCharge() {
+  if (shattered || paneAnim < 1) return;
+  if (!tool.charge) {               // bullet: instant
+    strike(aimX, aimY, rand(0.8, 0.95));
+    return;
+  }
+  charging = true;
+  power = tapPower;
+}
+
+function release() {
+  if (!charging) return;
+  charging = false;
+  strike(aimX, aimY, power);
+  power = 0;
+}
+
+function newPane() {
+  shattered = false;
+  damage = 0;
+  hits = 0;
+  lastForce = null;
+  segments = [];
+  flashSegs = [];
+  shards = [];
+  chips = [];
+  charging = false;
+  power = 0;
+  hitId = 0;
+  paneNo++;
+  paneAnim = 0;
+  rebuildCracks();
+  $("paneBadge").textContent = "PANE #" + paneNo;
+  sndPane();
+}
+
+function setTool(k) {
+  toolKey = k;
+  tool = TOOLS[k];
+  charging = false;
+  power = 0;
+  $("toolBadge").textContent = tool.name;
+  $("hint").textContent = tool.charge
+    ? "Press and hold on the glass to charge, release to strike"
+    : "Click to fire — the bullet hits instantly";
+  document.querySelectorAll("#toolRow button").forEach(b => b.classList.toggle("active", b.dataset.tool === k));
+}
+
+// ===================================
+// INPUT
+// ===================================
+
+function setAimFromEvent(e) {
+  const r = stage.getBoundingClientRect();
+  aimX = clamp(e.clientX - r.left, 0, W);
+  aimY = clamp(e.clientY - r.top, 0, H);
+}
+
+stage.addEventListener("pointermove", setAimFromEvent);
+stage.addEventListener("pointerdown", e => {
+  initAudio();
+  stage.setPointerCapture(e.pointerId);
+  setAimFromEvent(e);
+  beginCharge();
+});
+stage.addEventListener("pointerup", release);
+stage.addEventListener("pointercancel", () => { charging = false; power = 0; });
+
+window.addEventListener("keydown", e => {
+  initAudio();
+  const k = e.key;
+  if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "].includes(k)) e.preventDefault();
+  if (k.startsWith("Arrow")) { keys[k] = true; return; }
+  if (e.repeat) return;
+  if (k === " ") beginCharge();
+  else if (k === "1") setTool("stone");
+  else if (k === "2") setTool("hammer");
+  else if (k === "3") setTool("bullet");
+  else if (k === "r" || k === "R") newPane();
+  else if (k === "m" || k === "M") toggleSound();
+});
+
+window.addEventListener("keyup", e => {
+  if (e.key.startsWith("Arrow")) keys[e.key] = false;
+  if (e.key === " ") release();
+});
+
+window.addEventListener("blur", () => {
+  Object.keys(keys).forEach(k => keys[k] = false);
+  charging = false; power = 0;
+});
+
+document.querySelectorAll("#toolRow button").forEach(b => b.addEventListener("click", () => setTool(b.dataset.tool)));
+$("btnPane").addEventListener("click", () => { initAudio(); newPane(); });
+$("btnSound").addEventListener("click", toggleSound);
+
+// ===================================
+// UPDATE
+// ===================================
+
+let aimSpeed = 0;
+
+function update(dt) {
+  // keyboard aiming with progressive speed
+  const ax = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0);
+  const ay = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
+  if (ax || ay) {
+    aimSpeed = Math.min(900, aimSpeed + (300 + aimSpeed * 2) * dt);
+    const l = Math.hypot(ax, ay);
+    aimX = clamp(aimX + ax / l * aimSpeed * dt, 0, W);
+    aimY = clamp(aimY + ay / l * aimSpeed * dt, 0, H);
+  } else aimSpeed = 120;
+
+  // progressive charge
+  if (charging) power = Math.min(1, power + (baseCharge + power * chargeGrowth) * dt);
+
+  flashAge += dt;
+  if (burst) { burst.age += dt; if (burst.age > 0.25) burst = null; }
+  screenFlash = Math.max(0, screenFlash - dt * 3);
+  shakeT = Math.max(0, shakeT - dt);
+  paneAnim = Math.min(1, paneAnim + dt * 2.5);
+
+  for (let i = chips.length - 1; i >= 0; i--) {
+    const c = chips[i];
+    c.age += dt;
+    if (c.age > c.life) { chips.splice(i, 1); continue; }
+    c.vy += 900 * dt;
+    c.x += c.vx * dt; c.y += c.vy * dt;
+    c.s += c.vs * dt;
+    c.rot += c.vr * dt;
+  }
+
+  for (let i = shards.length - 1; i >= 0; i--) {
+    const s = shards[i];
+    if (s.stuck) continue;
+    if (s.delay > 0) { s.delay -= dt; continue; }
+    s.vy += 1400 * dt;
+    s.x += s.vx * dt; s.y += s.vy * dt;
+    s.rot += s.vr * dt;
+    s.scale += s.vs * dt;
+    if (s.y > H + 200) shards.splice(i, 1);
+  }
+
+  updateChargeSound();
+}
+
+// ===================================
+// RENDER
+// ===================================
+
+function render() {
+  ctx.save();
+  ctx.clearRect(0, 0, W, H);
+
+  if (shakeT > 0) {
+    const k = shakeT / 0.47;
+    ctx.translate(rand(-1, 1) * shakeAmp * k, rand(-1, 1) * shakeAmp * k);
+  }
+
+  ctx.drawImage(bgLayer, 0, 0, W, H);
+
+  // glass (slides down when a new pane is installed)
+  if (!shattered) {
+    ctx.save();
+    const off = (1 - easeOut(paneAnim)) * -pane.h;
+    ctx.beginPath();
+    ctx.rect(pane.x, pane.y, pane.w, pane.h);
+    ctx.clip();
+    ctx.translate(0, off);
+    ctx.drawImage(glassLayer, 0, 0, W, H);
+    ctx.drawImage(crackLayer, 0, 0, W, H);
+
+    // new cracks glow for a moment
+    if (flashAge < 0.25 && flashSegs.length) {
+      const a = 1 - flashAge / 0.25;
+      ctx.strokeStyle = `rgba(255,255,255,${a})`;
+      ctx.shadowColor = "#bfe6ff";
+      ctx.shadowBlur = 10 * a;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (const s of flashSegs) { ctx.moveTo(s.x1, s.y1); ctx.lineTo(s.x2, s.y2); }
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    ctx.restore();
+  }
+
+  // shards
+  for (const s of shards) {
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.rot);
+    ctx.scale(s.scale, s.scale);
+    ctx.beginPath();
+    s.pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y));
+    ctx.closePath();
+    ctx.fillStyle = `rgba(190,225,255,${0.1 + s.glint * 0.12})`;
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255,255,255,${0.45 + s.glint * 0.4})`;
+    ctx.lineWidth = 1 / s.scale;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.drawImage(frameLayer, 0, 0, W, H);
+
+  // impact burst
+  if (burst) {
+    const k = 1 - burst.age / 0.25;
+    const r = (20 + burst.p * 90) * (0.6 + (1 - k) * 0.6);
+    const g = ctx.createRadialGradient(burst.x, burst.y, 0, burst.x, burst.y, r);
+    g.addColorStop(0, `rgba(255,255,255,${0.9 * k})`);
+    g.addColorStop(0.3, `rgba(200,235,255,${0.4 * k})`);
+    g.addColorStop(1, "rgba(200,235,255,0)");
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(burst.x, burst.y, r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // chips
+  for (const c of chips) {
+    const a = 1 - c.age / c.life;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(c.rot);
+    ctx.fillStyle = `rgba(230,245,255,${a * 0.85})`;
+    ctx.beginPath();
+    ctx.moveTo(0, -c.s); ctx.lineTo(c.s * 0.8, c.s * 0.6); ctx.lineTo(-c.s * 0.7, c.s * 0.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.restore();
+
+  // full-screen flash
+  if (screenFlash > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${screenFlash})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  drawReticle();
+}
+
+const easeOut = t => 1 - Math.pow(1 - t, 3);
+
+function drawReticle() {
+  const t = performance.now() / 1000;
+  const tremble = charging ? power * power * 3 : 0;
+  const x = aimX + rand(-1, 1) * tremble, y = aimY + rand(-1, 1) * tremble;
+  const r = toolKey === "bullet" ? 10 : 16 - power * 5;
+
+  ctx.save();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = "rgba(255,255,255,0.85)";
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x - r - 6, y); ctx.lineTo(x - r + 4, y);
+  ctx.moveTo(x + r - 4, y); ctx.lineTo(x + r + 6, y);
+  ctx.moveTo(x, y - r - 6); ctx.lineTo(x, y - r + 4);
+  ctx.moveTo(x, y + r - 4); ctx.lineTo(x, y + r + 6);
+  ctx.stroke();
+
+  if (charging) {
+    const hue = 200 - power * 200;
+    ctx.strokeStyle = `hsl(${hue}, 100%, 65%)`;
+    ctx.lineWidth = 4;
+    ctx.shadowColor = ctx.strokeStyle;
+    ctx.shadowBlur = 8 + power * 12;
+    ctx.beginPath();
+    ctx.arc(x, y, r + 10, -Math.PI / 2, -Math.PI / 2 + power * Math.PI * 2);
+    ctx.stroke();
+    if (power >= 1) {
+      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(t * 30);
+      ctx.beginPath(); ctx.arc(x, y, r + 16, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+function renderUI() {
+  $("damage").textContent = Math.round(damage * 100) + "%";
+  $("damageBar").style.width = damage * 100 + "%";
+  $("damageBar").style.background = `hsl(${200 - damage * 200}, 90%, 65%)`;
+  $("hits").textContent = hits;
+  $("force").textContent = charging ? Math.round(power * 100) + "%" : lastForce == null ? "—" : Math.round(lastForce * 100) + "%";
+
+  let s, c = "#9fd8ff";
+  if (shattered) { s = "SHATTERED — PRESS R FOR A NEW PANE"; c = "#ff6b6b"; }
+  else if (charging) { s = power >= 1 ? "FULL POWER — RELEASE!" : "CHARGING"; c = `hsl(${200 - power * 200},100%,70%)`; }
+  else if (paneAnim < 1) s = "INSTALLING PANE";
+  else if (damage === 0) s = "INTACT";
+  else if (damage < 0.5) { s = "CRACKED"; c = "#ffd27a"; }
+  else { s = "SEVERELY CRACKED"; c = "#ff9a4a"; }
+  const el = $("status");
+  if (el.textContent !== s) el.textContent = s;
+  el.style.color = c;
+}
+
+// ===================================
+// LOOP
+// ===================================
+
+let prev = performance.now();
+function frame(now) {
+  const dt = Math.min((now - prev) / 1000, 0.033);
+  prev = now;
+  update(dt);
+  render();
+  renderUI();
+  requestAnimationFrame(frame);
+}
+
+resize();
+setTool("stone");
+requestAnimationFrame(frame);
+</script>
+<!-- back to index -->
+<style>
+.sims-back{position:fixed;top:12px;left:12px;z-index:2147483000;display:inline-flex;align-items:center;gap:6px;
+padding:6px 12px;border-radius:999px;font:500 13px/1 system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+color:#e8edf5;text-decoration:none;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.14);
+backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;transition:background .15s}
+.sims-back:hover{background:rgba(0,0,0,.7)}
+.sims-back:focus-visible{outline:2px solid #7cc4ff;outline-offset:2px}
+</style>
+<a class="sims-back" href="index.html">&larr; All sims</a>
+</body>
+</html>
